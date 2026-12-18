@@ -46,7 +46,6 @@ namespace winphoneds
     public static class RecentRoms
     {
         private const string SettingsKey = "RecentROMs";
-        private const int MaxItems = 10;
 
         public static IReadOnlyList<RecentRom> Load()
         {
@@ -72,7 +71,6 @@ namespace winphoneds
                     continue;
                 }
                 result.Add(new RecentRom { Token = token, Name = name, Path = path });
-                if (result.Count >= MaxItems) break;
             }
 
             if (stale.Count > 0)
@@ -107,7 +105,6 @@ namespace winphoneds
 
             string token = StorageApplicationPermissions.FutureAccessList.Add(file);
             items.Insert(0, new RecentRom { Token = token, Name = name, Path = path });
-            Trim(items);
             Save(items);
             return token;
         }
@@ -147,17 +144,6 @@ namespace winphoneds
             if (!string.IsNullOrEmpty(path) && !string.IsNullOrEmpty(rom.Path))
                 return string.Equals(rom.Path, path, StringComparison.OrdinalIgnoreCase);
             return string.Equals(rom.Name, name, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static void Trim(List<RecentRom> items)
-        {
-            while (items.Count > MaxItems)
-            {
-                RecentRom last = items[items.Count - 1];
-                if (StorageApplicationPermissions.FutureAccessList.ContainsItem(last.Token))
-                    StorageApplicationPermissions.FutureAccessList.Remove(last.Token);
-                items.RemoveAt(items.Count - 1);
-            }
         }
 
         private static void Save(IReadOnlyList<RecentRom> items)

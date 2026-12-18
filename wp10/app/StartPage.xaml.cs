@@ -152,9 +152,12 @@ namespace winphoneds
             Frame.Navigate(typeof(MainPage), rom.Token);
         }
 
-        private void ClearButton_Click(object sender, RoutedEventArgs e)
+        private void RemoveRomButton_Click(object sender, RoutedEventArgs e)
         {
-            RecentRoms.Clear();
+            var button = sender as FrameworkElement;
+            string token = button?.Tag as string;
+            if (string.IsNullOrEmpty(token)) return;
+            RecentRoms.Remove(token);
             Refresh();
         }
     }
