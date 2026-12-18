@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.UI.Xaml;
@@ -121,6 +122,21 @@ namespace LumiaApp
             if (!running) return;
             running = false;
             CompositionTarget.Rendering -= OnRendering;
+        }
+
+        private void CopyLogButton_Click(object sender, RoutedEventArgs e)
+        {
+            string path = Path.Combine(ApplicationData.Current.LocalFolder.Path, "native.log");
+            if (!File.Exists(path))
+            {
+                StatusText.Text = "No emulator log yet. Open a ROM first.";
+                return;
+            }
+            string text = File.ReadAllText(path);
+            var package = new DataPackage();
+            package.SetText(text);
+            Clipboard.SetContent(package);
+            StatusText.Text = "Emulator log copied (" + text.Length + " chars). Paste it in the chat.";
         }
 
         private void MainPage_Unloaded(object sender, RoutedEventArgs e)

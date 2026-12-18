@@ -191,12 +191,34 @@ u64 FileWriteFormatted(FileHandle* file, const char* fmt, ...)
 
 void Log(LogLevel level, const char* fmt, ...)
 {
-    char buf[1024];
+    char msg[1024];
     va_list args;
     va_start(args, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, args);
+    vsnprintf(msg, sizeof(msg), fmt, args);
     va_end(args);
-    OutputDebugStringA(buf);
+
+    static const char* const names[] = {"DBG", "INF", "WRN", "ERR"};
+    const char* tag = ((int)level >= 0 && (int)level <= 3) ? names[(int)level] : "???";
+
+    char line[1200];
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    snprintf(line, sizeof(line), "%02u:%02u:%02u.%03u [core %s] %s\r\n",
+        st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, tag, msg);
+
+    OutputDebugStringA(line);
+
+    // Persist to app storage so the app can copy it out (see "Copy emulator log").
+    if (!g_dataDir.empty())
+    {
+        std::string path = g_dataDir + "\\native.log";
+        FILE* f = nullptr;
+        if (fopen_s(&f, path.c_str(), "a") == 0 && f)
+        {
+            fputs(line, f);
+            fclose(f);
+        }
+    }
 }
 
 Thread* Thread_Create(std::function<void()> func)
@@ -333,4 +355,14 @@ void* DynamicLibrary_LoadFunction(DynamicLibrary* lib, const char* name) { retur
 extern "C" __declspec(dllexport) void mel_set_data_dir(const char* dir)
 {
     melonDS::Platform::g_dataDir = dir ? dir : "";
+    if (!melonDS::Platform::g_dataDir.empty())
+    {
+        std::string path = melonDS::Platform::g_dataDir + "\\native.log";
+        FILE* f = nullptr;
+        if (fopen_s(&f, path.c_str(), "w") == 0 && f)
+        {
+            fprintf(f, "melonDS native log (new session)\r\n");
+            fclose(f);
+        }
+    }
 }
