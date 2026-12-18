@@ -1,0 +1,70 @@
+name: Build Lumia ARM UWP App
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "uwp-template/**"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Generate exact-size Metro tile PNGs
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory -Force -Path "uwp-template\Assets" | Out-Null
+          $assets = @{
+            "uwp-template\Assets\StoreLogo.png" = @(50, 50)
+            "uwp-template\Assets\Square44x44Logo.png" = @(44, 44)
+            "uwp-template\Assets\Square150x150Logo.png" = @(150, 150)
+            "uwp-template\Assets\Wide310x150Logo.png" = @(310, 150)
+            "uwp-template\Assets\SplashScreen.png" = @(620, 300)
+          }
+          foreach ($k in $assets.Keys) {
+            $bmp = New-Object System.Drawing.Bitmap($assets[$k][0], $assets[$k][1])
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            if ($k -like "*SplashScreen*") { $g.Clear([System.Drawing.Color]::Black) }
+            else { $g.Clear([System.Drawing.Color]::FromArgb(255, 0, 120, 215)) }
+            $bmp.Save($k, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          }
+
+      - name: Generate self-signed test certificate
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=LumiaBuilder" -KeyUsage DigitalSignature -FriendlyName "LumiaBuilderTest" -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $pwd = ConvertTo-SecureString -String "lumia123" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath "uwp-template/LumiaBuilder_TempKey.pfx" -Password $pwd
+          Export-Certificate -Cert $cert -FilePath "uwp-template/LumiaBuilder_TempKey.cer"
+
+      - name: Restore NuGet packages
+        run: msbuild uwp-template/LumiaApp.csproj /t:Restore /p:Configuration=Release /p:Platform=ARM
+
+      - name: Build ARM .appx package
+        run: >
+          msbuild uwp-template/LumiaApp.csproj
+          /p:Configuration=Release
+          /p:Platform=ARM
+          /p:AppxBundle=Never
+          /p:UapAppxPackageBuildMode=SideloadOnly
+          /p:PackageCertificateKeyFile=LumiaBuilder_TempKey.pfx
+          /p:PackageCertificatePassword=lumia123
+
+      - name: Upload .appx artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumia-appx-arm
+          path: |
+            uwp-template/AppPackages/**/*.appx
+            uwp-template/AppPackages/**/*.cer
+            uwp-template/LumiaBuilder_TempKey.cer
