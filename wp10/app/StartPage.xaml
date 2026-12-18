@@ -34,6 +34,17 @@
                                               Text="Enable audio"
                                               IsChecked="True"
                                               Click="AudioToggleItem_Click"/>
+                        <MenuFlyoutSubItem Text="Audio backend">
+                            <ToggleMenuFlyoutItem x:Name="AudioModeMssItem"
+                                                  Text="MediaStreamSource"
+                                                  Tag="mss"
+                                                  IsChecked="True"
+                                                  Click="AudioModeItem_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="AudioModeGraphItem"
+                                                  Text="AudioGraph"
+                                                  Tag="audiograph"
+                                                  Click="AudioModeItem_Click"/>
+                        </MenuFlyoutSubItem>
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>

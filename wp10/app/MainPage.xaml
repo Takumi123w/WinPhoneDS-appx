@@ -41,6 +41,17 @@
                             <ToggleMenuFlyoutItem x:Name="Frameskip4Item" Text="4" Tag="4"
                                                   Click="FrameskipItem_Click"/>
                         </MenuFlyoutSubItem>
+                        <MenuFlyoutSubItem Text="Audio backend">
+                            <ToggleMenuFlyoutItem x:Name="AudioModeMssItem"
+                                                  Text="MediaStreamSource"
+                                                  Tag="mss"
+                                                  IsChecked="True"
+                                                  Click="AudioModeItem_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="AudioModeGraphItem"
+                                                  Text="AudioGraph"
+                                                  Tag="audiograph"
+                                                  Click="AudioModeItem_Click"/>
+                        </MenuFlyoutSubItem>
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>

@@ -3,8 +3,12 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Foundation;
+using Windows.Media;
+using Windows.Media.Audio;
 using Windows.Media.Core;
 using Windows.Media.MediaProperties;
+using Windows.Media.Render;
 using Windows.Storage;
 using Windows.Storage.AccessCache;
 using Windows.UI.Xaml;
@@ -16,6 +20,14 @@ using Windows.UI.Xaml.Navigation;
 
 namespace LumiaApp
 {
+    [ComImport]
+    [Guid("5B0D3235-4DBA-4D44-865E-8F1D0E4FD04D")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal unsafe interface IMemoryBufferByteAccess
+    {
+        void GetBuffer(out byte* buffer, out uint capacity);
+    }
+
     public sealed partial class MainPage : Page
     {
         // Native bridge (melonds_bridge.dll) built from wp10/bridge.
@@ -59,7 +71,12 @@ namespace LumiaApp
         private readonly WriteableBitmap bitmap = new WriteableBitmap(ScreenWidth, ScreenHeight);
         private readonly short[] audioShorts = new short[AudioChunkFrames * 2];
         private readonly byte[] audioBytes = new byte[AudioChunkFrames * 4];
+        private short[] graphAudioShorts = new short[4096 * 2];
         private MediaStreamSource audioSource;
+        private AudioGraph audioGraph;
+        private AudioFrameInputNode audioFrameInputNode;
+        private AudioDeviceOutputNode audioDeviceOutputNode;
+        private int audioSessionId;
         private uint audioSampleRate = 48000;
         private TimeSpan audioTimestamp;
         private volatile bool audioActive;
@@ -72,6 +89,9 @@ namespace LumiaApp
         private const string RomFrameskipPrefix = "rom_frameskip_";
         private const string AppShowKeypadDefaultKey = "app_show_keypad_default";
         private const string AppAudioEnabledKey = "app_audio_enabled";
+        private const string AppAudioModeKey = "app_audio_mode";
+        private const string AudioModeMss = "mss";
+        private const string AudioModeGraph = "audiograph";
 
         public MainPage()
         {
@@ -178,16 +198,34 @@ namespace LumiaApp
             CompositionTarget.Rendering -= OnRendering;
         }
 
-        // ---- Audio output (stereo 16-bit PCM via MediaStreamSource) ----
+        // ---- Audio output (switchable: MediaStreamSource or AudioGraph) ----
 
         private void StartAudio()
         {
             StopAudio();
+            string mode = LoadAudioMode();
+            ApplyAudioModeChecks(mode);
             if (!GetAppBoolSetting(AppAudioEnabledKey, true)) return;
+
+            int rate = mel_get_audio_sample_rate();
+            audioSampleRate = rate > 0 ? (uint)rate : 48000;
+            audioSessionId++;
+            int sessionId = audioSessionId;
+
+            if (string.Equals(mode, AudioModeGraph, StringComparison.OrdinalIgnoreCase))
+            {
+                var _ = StartAudioGraphAsync(sessionId);
+            }
+            else
+            {
+                StartMediaStreamSourceAudio();
+            }
+        }
+
+        private void StartMediaStreamSourceAudio()
+        {
             try
             {
-                int rate = mel_get_audio_sample_rate();
-                audioSampleRate = rate > 0 ? (uint)rate : 48000;
                 audioTimestamp = TimeSpan.Zero;
 
                 var encoding = AudioEncodingProperties.CreatePcm(audioSampleRate, 2, 16);
@@ -211,9 +249,124 @@ namespace LumiaApp
             }
         }
 
+        private async System.Threading.Tasks.Task StartAudioGraphAsync(int sessionId)
+        {
+            try
+            {
+                var settings = new AudioGraphSettings(AudioRenderCategory.GameEffects)
+                {
+                    QuantumSizeSelectionMode = QuantumSizeSelectionMode.LowestLatency
+                };
+
+                var createResult = await AudioGraph.CreateAsync(settings);
+                if (navigatingAway || sessionId != audioSessionId)
+                {
+                    if (createResult.Status == AudioGraphCreationStatus.Success && createResult.Graph != null)
+                        createResult.Graph.Dispose();
+                    return;
+                }
+                if (createResult.Status != AudioGraphCreationStatus.Success)
+                {
+                    StatusText.Text = "AudioGraph unavailable (" + createResult.Status + ")";
+                    return;
+                }
+
+                var graph = createResult.Graph;
+                var outputResult = await graph.CreateDeviceOutputNodeAsync();
+                if (navigatingAway || sessionId != audioSessionId)
+                {
+                    graph.Dispose();
+                    return;
+                }
+                if (outputResult.Status != AudioDeviceNodeCreationStatus.Success)
+                {
+                    graph.Dispose();
+                    StatusText.Text = "AudioGraph output unavailable (" + outputResult.Status + ")";
+                    return;
+                }
+
+                var nodeEncoding = AudioEncodingProperties.CreatePcm(audioSampleRate, 2, 32);
+                nodeEncoding.Subtype = MediaEncodingSubtypes.Float;
+                var inputNode = graph.CreateFrameInputNode(nodeEncoding);
+                var outputNode = outputResult.DeviceOutputNode;
+                inputNode.AddOutgoingConnection(outputNode);
+
+                audioGraph = graph;
+                audioFrameInputNode = inputNode;
+                audioDeviceOutputNode = outputNode;
+                audioActive = true;
+                graph.QuantumStarted += AudioGraph_QuantumStarted;
+                graph.Start();
+            }
+            catch (Exception ex)
+            {
+                if (sessionId == audioSessionId)
+                {
+                    StopAudio();
+                    StatusText.Text = "AudioGraph failed: " + ex.GetType().Name;
+                }
+            }
+        }
+
+        private unsafe void AudioGraph_QuantumStarted(AudioGraph sender, object args)
+        {
+            if (!audioActive) return;
+            var inputNode = audioFrameInputNode;
+            if (inputNode == null) return;
+
+            try
+            {
+                int frames = sender.SamplesPerQuantum;
+                if (frames <= 0) frames = AudioSilenceFrames;
+                int totalSamples = frames * 2;
+                if (graphAudioShorts.Length < totalSamples)
+                    graphAudioShorts = new short[totalSamples];
+
+                int readFrames = mel_read_audio(graphAudioShorts, frames);
+                int readSamples = readFrames > 0 ? readFrames * 2 : 0;
+
+                uint byteSize = (uint)(totalSamples * sizeof(float));
+                var audioFrame = new AudioFrame(byteSize);
+                using (var buffer = audioFrame.LockBuffer(AudioBufferAccessMode.Write))
+                using (var reference = buffer.CreateReference())
+                {
+                    byte* dataInBytes;
+                    uint capacityInBytes;
+                    ((IMemoryBufferByteAccess)reference).GetBuffer(out dataInBytes, out capacityInBytes);
+                    float* outSamples = (float*)dataInBytes;
+                    int maxFloats = (int)(capacityInBytes / sizeof(float));
+                    int count = totalSamples < maxFloats ? totalSamples : maxFloats;
+
+                    for (int i = 0; i < count; i++)
+                    {
+                        outSamples[i] = i < readSamples ? graphAudioShorts[i] / 32768.0f : 0.0f;
+                    }
+                }
+                inputNode.AddFrame(audioFrame);
+            }
+            catch (Exception)
+            {
+                // Ignore transient errors inside real-time audio callback.
+            }
+        }
+
         private void StopAudio()
         {
             audioActive = false;
+            audioSessionId++;
+
+            if (audioGraph != null)
+            {
+                audioGraph.QuantumStarted -= AudioGraph_QuantumStarted;
+                try { audioGraph.Stop(); }
+                catch (Exception) { }
+                try { audioGraph.Dispose(); }
+                catch (Exception) { }
+                audioGraph = null;
+            }
+            audioFrameInputNode = null;
+            audioDeviceOutputNode = null;
+
             if (audioSource != null)
             {
                 audioSource.Starting -= AudioSource_Starting;
@@ -455,6 +608,45 @@ namespace LumiaApp
             if (!int.TryParse(item.Tag.ToString(), out value)) return;
             ApplyFrameskip(value);
             SaveFrameskip(currentRomKey, value);
+        }
+
+        private static string LoadAudioMode()
+        {
+            object val;
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(AppAudioModeKey, out val) && val is string)
+            {
+                string mode = (string)val;
+                if (string.Equals(mode, AudioModeGraph, StringComparison.OrdinalIgnoreCase))
+                    return AudioModeGraph;
+            }
+            return AudioModeMss;
+        }
+
+        private static void SaveAudioMode(string mode)
+        {
+            ApplicationData.Current.LocalSettings.Values[AppAudioModeKey] = mode;
+        }
+
+        private void ApplyAudioModeChecks(string mode)
+        {
+            bool useGraph = string.Equals(mode, AudioModeGraph, StringComparison.OrdinalIgnoreCase);
+            AudioModeMssItem.IsChecked = !useGraph;
+            AudioModeGraphItem.IsChecked = useGraph;
+        }
+
+        private void AudioModeItem_Click(object sender, RoutedEventArgs e)
+        {
+            var item = sender as FrameworkElement;
+            string mode = (item != null && item.Tag != null) ? item.Tag.ToString() : AudioModeMss;
+            if (!string.Equals(mode, AudioModeGraph, StringComparison.OrdinalIgnoreCase))
+                mode = AudioModeMss;
+            SaveAudioMode(mode);
+            ApplyAudioModeChecks(mode);
+            if (running)
+            {
+                StartAudio();
+                StatusText.Text = "Audio: " + (mode == AudioModeGraph ? "AudioGraph" : "MediaStreamSource");
+            }
         }
 
         private void GamesButton_Click(object sender, RoutedEventArgs e)
