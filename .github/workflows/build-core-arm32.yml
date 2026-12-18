@@ -18,6 +18,16 @@ jobs:
         shell: bash
         run: git submodule update --init --depth 1 melonDS-android-lib
 
+      - name: Diagnose Windows SDK and ARM tools
+        shell: pwsh
+        run: |
+          Write-Host "== Installed Windows Kits include dirs"
+          Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Include" | ForEach-Object { $_.Name }
+          Write-Host "== VS components with ARM tools"
+          & "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM -property installationPath
+          Write-Host "== ARM libs for 22621 present?"
+          Test-Path "C:\Program Files (x86)\Windows Kits\10\Lib\10.0.22621.0\um\arm"
+
       - name: Configure (ARM32, interpreter only, no Qt/SDL, no OpenGL)
         shell: pwsh
         env:
