@@ -241,6 +241,20 @@ namespace LumiaApp
             catch (Exception) { }
         }
 
+        private void ToggleKeypadButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (KeypadPanel.Visibility == Visibility.Visible)
+            {
+                KeypadPanel.Visibility = Visibility.Collapsed;
+                ToggleKeypadButton.Content = "Show pad";
+            }
+            else
+            {
+                KeypadPanel.Visibility = Visibility.Visible;
+                ToggleKeypadButton.Content = "Hide pad";
+            }
+        }
+
         private void GamesButton_Click(object sender, RoutedEventArgs e)
         {
             navigatingAway = true;

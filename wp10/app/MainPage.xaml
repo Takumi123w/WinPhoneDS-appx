@@ -9,12 +9,20 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal" Grid.Row="0" Margin="8">
-            <Button x:Name="GamesButton" Content="Games" Click="GamesButton_Click"/>
-            <Button x:Name="CopyLogButton" Content="Copy emulator log" Click="CopyLogButton_Click" Margin="8,0,0,0"/>
-            <TextBlock x:Name="StatusText" Text="No game loaded" Foreground="#FFFFFF"
-                       VerticalAlignment="Center" Margin="12,0,0,0"/>
-        </StackPanel>
+        <Grid Grid.Row="0" Margin="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="GamesButton" Content="Games" Click="GamesButton_Click"/>
+                <Button x:Name="CopyLogButton" Content="Copy emulator log" Click="CopyLogButton_Click" Margin="8,0,0,0"/>
+                <TextBlock x:Name="StatusText" Text="No game loaded" Foreground="#FFFFFF"
+                           VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <Button x:Name="ToggleKeypadButton" Grid.Column="1" Content="Hide pad"
+                    Click="ToggleKeypadButton_Click" Margin="8,0,0,0"/>
+        </Grid>
 
         <!-- Both screens stacked: 256x192 top, then 256x192 bottom. Touching the
              lower half of this image maps to the DS touchscreen. -->
@@ -26,7 +34,7 @@
 
         <!-- Border, not Button: Button handles/captures pointer events internally
              and can cancel our press immediately. Border gives us clean press/release. -->
-        <Border Grid.Row="2" Background="#222222" Padding="8,6">
+        <Border x:Name="KeypadPanel" Grid.Row="2" Background="#222222" Padding="8,6">
             <StackPanel Orientation="Vertical">
                 <!-- Top control row: L left, SEL + STA center, R right -->
                 <Grid Margin="0,0,0,8">
