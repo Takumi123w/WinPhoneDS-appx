@@ -185,7 +185,12 @@ namespace LumiaApp
             if (element == null || element.Tag == null) return;
             int key;
             if (!int.TryParse(element.Tag.ToString(), out key)) return;
-            try { mel_set_key(key, pressed); }
+            try
+            {
+                mel_set_key(key, pressed);
+                // Visible confirmation that the key event reached the bridge.
+                StatusText.Text = "Key " + key + (pressed == 1 ? " down" : " up");
+            }
             catch (Exception) { }
         }
 
