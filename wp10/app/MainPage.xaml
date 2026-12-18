@@ -29,6 +29,18 @@
                                               Text="Show keypad"
                                               IsChecked="True"
                                               Click="KeypadToggleItem_Click"/>
+                        <MenuFlyoutSubItem Text="Frameskip">
+                            <ToggleMenuFlyoutItem x:Name="Frameskip0Item" Text="Off (0)" Tag="0"
+                                                  IsChecked="True" Click="FrameskipItem_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="Frameskip1Item" Text="1" Tag="1"
+                                                  Click="FrameskipItem_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="Frameskip2Item" Text="2" Tag="2"
+                                                  Click="FrameskipItem_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="Frameskip3Item" Text="3" Tag="3"
+                                                  Click="FrameskipItem_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="Frameskip4Item" Text="4" Tag="4"
+                                                  Click="FrameskipItem_Click"/>
+                        </MenuFlyoutSubItem>
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>

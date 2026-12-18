@@ -66,7 +66,10 @@ namespace LumiaApp
         private bool running;
         private bool navigatingAway;
         private string currentRomKey;
+        private int frameskip;
+        private int frameCounter;
         private const string RomKeypadPrefix = "rom_keypad_";
+        private const string RomFrameskipPrefix = "rom_frameskip_";
         private const string AppShowKeypadDefaultKey = "app_show_keypad_default";
         private const string AppAudioEnabledKey = "app_audio_enabled";
 
@@ -123,6 +126,7 @@ namespace LumiaApp
                 ReleaseAllInput();
                 currentRomKey = GetRomKey(source.Name);
                 ApplyKeypadVisibility(LoadKeypadVisibility(currentRomKey));
+                ApplyFrameskip(LoadFrameskip(currentRomKey));
                 StartAudio();
                 StatusText.Text = source.Name;
                 running = true;
@@ -139,9 +143,13 @@ namespace LumiaApp
         {
             if (!running) return;
 
+            bool drawFrame = (frameCounter % (frameskip + 1)) == 0;
+            frameCounter++;
+
             try
             {
                 mel_run_frame();
+                if (!drawFrame) return;
                 mel_copy_frame(frame);
             }
             catch (Exception ex)
@@ -406,6 +414,47 @@ namespace LumiaApp
             bool visible = KeypadToggleItem.IsChecked;
             ApplyKeypadVisibility(visible);
             SaveKeypadVisibility(currentRomKey, visible);
+        }
+
+        private static int LoadFrameskip(string romKey)
+        {
+            if (string.IsNullOrEmpty(romKey)) return 0;
+            object val;
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(RomFrameskipPrefix + romKey, out val) && val is int)
+            {
+                int skip = (int)val;
+                if (skip < 0) return 0;
+                if (skip > 4) return 4;
+                return skip;
+            }
+            return 0;
+        }
+
+        private static void SaveFrameskip(string romKey, int value)
+        {
+            if (string.IsNullOrEmpty(romKey)) return;
+            ApplicationData.Current.LocalSettings.Values[RomFrameskipPrefix + romKey] = value;
+        }
+
+        private void ApplyFrameskip(int value)
+        {
+            frameskip = value;
+            frameCounter = 0;
+            Frameskip0Item.IsChecked = value == 0;
+            Frameskip1Item.IsChecked = value == 1;
+            Frameskip2Item.IsChecked = value == 2;
+            Frameskip3Item.IsChecked = value == 3;
+            Frameskip4Item.IsChecked = value == 4;
+        }
+
+        private void FrameskipItem_Click(object sender, RoutedEventArgs e)
+        {
+            var item = sender as FrameworkElement;
+            if (item == null || item.Tag == null) return;
+            int value;
+            if (!int.TryParse(item.Tag.ToString(), out value)) return;
+            ApplyFrameskip(value);
+            SaveFrameskip(currentRomKey, value);
         }
 
         private void GamesButton_Click(object sender, RoutedEventArgs e)
