@@ -672,18 +672,39 @@ namespace winphoneds
             Frame.Navigate(typeof(StartPage));
         }
 
+        private void LogButton_Click(object sender, RoutedEventArgs e)
+        {
+            string path = Path.Combine(ApplicationData.Current.LocalFolder.Path, "native.log");
+            if (!File.Exists(path))
+            {
+                LogText.Text = "No emulator log yet. Open a ROM first.";
+            }
+            else
+            {
+                LogText.Text = File.ReadAllText(path);
+            }
+            CopyLogButton.Content = "Copy";
+            LogOverlay.Visibility = Visibility.Visible;
+        }
+
+        private void CloseLogButton_Click(object sender, RoutedEventArgs e)
+        {
+            LogOverlay.Visibility = Visibility.Collapsed;
+        }
+
         private void CopyLogButton_Click(object sender, RoutedEventArgs e)
         {
             string path = Path.Combine(ApplicationData.Current.LocalFolder.Path, "native.log");
             if (!File.Exists(path))
             {
-                StatusText.Text = "No emulator log yet. Open a ROM first.";
+                LogText.Text = "No emulator log yet. Open a ROM first.";
                 return;
             }
             string text = File.ReadAllText(path);
             var package = new DataPackage();
             package.SetText(text);
             Clipboard.SetContent(package);
+            CopyLogButton.Content = "Copied!";
             StatusText.Text = "Emulator log copied (" + text.Length + " chars). Paste it in the chat.";
         }
 

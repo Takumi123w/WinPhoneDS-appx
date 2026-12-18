@@ -25,31 +25,8 @@
                 <Button x:Name="AppSettingsButton"
                         FontFamily="Segoe MDL2 Assets" Content="&#xE713;"
                         FontSize="16" Padding="10,6"
-                        Background="Transparent" BorderThickness="0">
-                <Button.Flyout>
-                    <MenuFlyout>
-                        <ToggleMenuFlyoutItem x:Name="DefaultKeypadToggleItem"
-                                              Text="Show keypad by default"
-                                              IsChecked="True"
-                                              Click="DefaultKeypadToggleItem_Click"/>
-                        <ToggleMenuFlyoutItem x:Name="AudioToggleItem"
-                                              Text="Enable audio"
-                                              IsChecked="True"
-                                              Click="AudioToggleItem_Click"/>
-                        <MenuFlyoutSubItem Text="Audio backend">
-                            <ToggleMenuFlyoutItem x:Name="AudioModeMssItem"
-                                                  Text="MediaStreamSource"
-                                                  Tag="mss"
-                                                  IsChecked="True"
-                                                  Click="AudioModeItem_Click"/>
-                            <ToggleMenuFlyoutItem x:Name="AudioModeGraphItem"
-                                                  Text="AudioGraph"
-                                                  Tag="audiograph"
-                                                  Click="AudioModeItem_Click"/>
-                        </MenuFlyoutSubItem>
-                    </MenuFlyout>
-                </Button.Flyout>
-                </Button>
+                        Background="Transparent" BorderThickness="0"
+                        Click="AppSettingsButton_Click"/>
             </Border>
         </Grid>
 
@@ -85,12 +62,12 @@
                                     <TextBlock Text="{Binding Name}" FontSize="16" Foreground="#FFFFFF"
                                                TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
-                                <Border Grid.Column="2" Background="#2A2A2A" CornerRadius="8"
+                                <Border Grid.Column="2" Background="#B3261E" CornerRadius="8"
                                         Margin="8,0,0,0" VerticalAlignment="Center">
                                     <Button Content="&#x2715;" Tag="{Binding Token}"
                                             Click="RemoveRomButton_Click"
                                             Background="Transparent" BorderThickness="0"
-                                            Foreground="#CCCCCC" FontSize="14"
+                                            Foreground="#FFFFFF" FontSize="14" FontWeight="Bold"
                                             Width="34" Height="34" Padding="0"/>
                                 </Border>
                             </Grid>

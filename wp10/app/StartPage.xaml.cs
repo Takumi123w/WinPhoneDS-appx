@@ -10,12 +10,6 @@ namespace winphoneds
 {
     public sealed partial class StartPage : Page
     {
-        private const string AppShowKeypadDefaultKey = "app_show_keypad_default";
-        private const string AppAudioEnabledKey = "app_audio_enabled";
-        private const string AppAudioModeKey = "app_audio_mode";
-        private const string AudioModeMss = "mss";
-        private const string AudioModeGraph = "audiograph";
-
         public StartPage()
         {
             this.InitializeComponent();
@@ -24,58 +18,12 @@ namespace winphoneds
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
             base.OnNavigatedTo(e);
-            LoadAppSettings();
             Refresh();
         }
 
-        private void LoadAppSettings()
+        private void AppSettingsButton_Click(object sender, RoutedEventArgs e)
         {
-            DefaultKeypadToggleItem.IsChecked = GetBoolSetting(AppShowKeypadDefaultKey, true);
-            AudioToggleItem.IsChecked = GetBoolSetting(AppAudioEnabledKey, true);
-            ApplyAudioModeChecks(GetStringSetting(AppAudioModeKey, AudioModeMss));
-        }
-
-        private static bool GetBoolSetting(string key, bool defaultValue)
-        {
-            object val;
-            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(key, out val) && val is bool)
-                return (bool)val;
-            return defaultValue;
-        }
-
-        private static string GetStringSetting(string key, string defaultValue)
-        {
-            object val;
-            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(key, out val) && val is string)
-                return (string)val;
-            return defaultValue;
-        }
-
-        private void ApplyAudioModeChecks(string mode)
-        {
-            bool useGraph = string.Equals(mode, AudioModeGraph, StringComparison.OrdinalIgnoreCase);
-            AudioModeMssItem.IsChecked = !useGraph;
-            AudioModeGraphItem.IsChecked = useGraph;
-        }
-
-        private void DefaultKeypadToggleItem_Click(object sender, RoutedEventArgs e)
-        {
-            ApplicationData.Current.LocalSettings.Values[AppShowKeypadDefaultKey] = DefaultKeypadToggleItem.IsChecked;
-        }
-
-        private void AudioToggleItem_Click(object sender, RoutedEventArgs e)
-        {
-            ApplicationData.Current.LocalSettings.Values[AppAudioEnabledKey] = AudioToggleItem.IsChecked;
-        }
-
-        private void AudioModeItem_Click(object sender, RoutedEventArgs e)
-        {
-            var item = sender as FrameworkElement;
-            string mode = (item != null && item.Tag != null) ? item.Tag.ToString() : AudioModeMss;
-            if (!string.Equals(mode, AudioModeGraph, StringComparison.OrdinalIgnoreCase))
-                mode = AudioModeMss;
-            ApplicationData.Current.LocalSettings.Values[AppAudioModeKey] = mode;
-            ApplyAudioModeChecks(mode);
+            Frame.Navigate(typeof(SettingsPage));
         }
 
         private void Refresh()

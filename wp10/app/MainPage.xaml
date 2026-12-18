@@ -20,7 +20,7 @@
                             Background="Transparent" BorderThickness="0"/>
                 </Border>
                 <Border Background="#262626" CornerRadius="8" Margin="8,0,0,0">
-                    <Button x:Name="CopyLogButton" Content="Copy emulator log" Click="CopyLogButton_Click"
+                    <Button x:Name="LogButton" Content="Log" Click="LogButton_Click"
                             Background="Transparent" BorderThickness="0"/>
                 </Border>
                 <Border x:Name="RomIconBorder" Width="28" Height="28" CornerRadius="6"
@@ -215,5 +215,41 @@
                 </Grid>
             </StackPanel>
         </Border>
+
+        <!-- Fullscreen semi-transparent emulator log overlay -->
+        <Grid x:Name="LogOverlay" Grid.RowSpan="3" Background="#CC000000" Visibility="Collapsed" Padding="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="Emulator Log" Foreground="#00ABA9"
+                           FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Border Grid.Column="1" Background="#00ABA9" CornerRadius="8" Margin="8,0,0,0">
+                    <Button x:Name="CopyLogButton" Content="Copy" Click="CopyLogButton_Click"
+                            Background="Transparent" BorderThickness="0"
+                            Foreground="#000000" FontWeight="Bold" Padding="14,6"/>
+                </Border>
+                <Border Grid.Column="2" Background="#B3261E" CornerRadius="8" Margin="8,0,0,0">
+                    <Button x:Name="CloseLogButton" Content="&#x2715;" Click="CloseLogButton_Click"
+                            Background="Transparent" BorderThickness="0"
+                            Foreground="#FFFFFF" FontSize="14" FontWeight="Bold"
+                            Width="36" Height="34" Padding="0"/>
+                </Border>
+            </Grid>
+            <Border Grid.Row="1" Background="#99111111" BorderBrush="#333333" BorderThickness="1"
+                    CornerRadius="10" Padding="10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                    <TextBlock x:Name="LogText" Foreground="#EEEEEE"
+                               FontFamily="Consolas, Courier New" FontSize="12"
+                               TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                </ScrollViewer>
+            </Border>
+        </Grid>
     </Grid>
 </Page>
