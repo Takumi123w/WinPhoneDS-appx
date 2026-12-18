@@ -21,6 +21,85 @@ index b43d1f8..849785b 100644
  
  include(FixInterfaceIncludes)
  
+diff --git a/src/DSi_NWifi.cpp b/src/DSi_NWifi.cpp
+index 269d69a..921ebca 100644
+--- a/src/DSi_NWifi.cpp
++++ b/src/DSi_NWifi.cpp
+@@ -1054,7 +1054,7 @@ void DSi_NWifi::WMI_Command()
+ 
+         case 0x000E: // get channel list
+             {
+-                int nchan = 11; // TODO: customize??
++                constexpr int nchan = 11; // TODO: customize??
+                 u8 reply[2 + (nchan*2) + 2];
+ 
+                 reply[0] = 0;
+diff --git a/src/FATStorage.cpp b/src/FATStorage.cpp
+index c93e90b..d6a7851 100644
+--- a/src/FATStorage.cpp
++++ b/src/FATStorage.cpp
+@@ -433,7 +433,7 @@ bool FATStorage::ExportFile(const std::string& path, fs::path out)
+                         err);
+     }
+ 
+-    fout = OpenFile(out.u8string(), FileMode::Write);
++    fout = OpenFile(std::string(out.u8string().begin(), out.u8string().end()), FileMode::Write);
+     if (!fout)
+     {
+         f_close(&file);
+@@ -851,7 +851,7 @@ bool FATStorage::ImportFile(const std::string& path, fs::path in)
+     FileHandle* fin;
+     FRESULT res;
+ 
+-    fin = Platform::OpenFile(in.u8string(), FileMode::Read);
++    fin = Platform::OpenFile(std::string(in.u8string().begin(), in.u8string().end()), FileMode::Read);
+     if (!fin)
+         return false;
+ 
+@@ -902,7 +902,7 @@ bool FATStorage::ImportDirectory(const std::string& sourcedir)
+     // * files will be added if they aren't in the index, or if the size or last-modified-date don't match
+     for (auto& entry : fs::recursive_directory_iterator(fs::u8path(sourcedir)))
+     {
+-        std::string fullpath = entry.path().u8string();
++        std::string fullpath(entry.path().u8string().begin(), entry.path().u8string().end());
+         std::string innerpath = fullpath.substr(srclen);
+         if (innerpath[0] == '/' || innerpath[0] == '\\')
+             innerpath = innerpath.substr(1);
+diff --git a/src/GPU2D_Soft.cpp b/src/GPU2D_Soft.cpp
+index 2f8afcb..e8af8c1 100644
+--- a/src/GPU2D_Soft.cpp
++++ b/src/GPU2D_Soft.cpp
+@@ -915,7 +915,11 @@ template<bool mosaic, SoftRenderer::DrawPixel drawPixel>
+ void SoftRenderer::DrawBG_Text(u32 line, u32 bgnum)
+ {
+     // workaround for backgrounds missing on aarch64 with lto build
++#ifdef _MSC_VER
++    _ReadWriteBarrier();
++#else
+     asm volatile ("" : : : "memory");
++#endif
+ 
+     u16 bgcnt = CurUnit->BGCnt[bgnum];
+ 
+diff --git a/src/SPU.cpp b/src/SPU.cpp
+index f42beee..396919e 100644
+--- a/src/SPU.cpp
++++ b/src/SPU.cpp
+@@ -1,3 +1,4 @@
++#include <vector>
+ /*
+     Copyright 2016-2025 melonDS team
+ 
+@@ -1023,7 +1024,8 @@ void SPU::BufferAudio()
+     BlipTimer = 0;
+ 
+     int avail = blip_samples_avail(BlipLeft);
+-    s16 temp[avail * 2];
++    std::vector<s16> tempBuf(avail * 2);
++    s16* temp = tempBuf.data();
+     blip_read_samples(BlipLeft, temp, avail, true);
+     blip_read_samples(BlipRight, temp + 1, avail, true);
+ 
 diff --git a/src/teakra/src/bit.h b/src/teakra/src/bit.h
 index 7379329..008ad02 100644
 --- a/src/teakra/src/bit.h
