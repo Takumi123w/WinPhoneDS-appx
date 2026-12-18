@@ -1,0 +1,42 @@
+name: Build melonDS core (Windows ARM32)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "master" ]
+    paths:
+      - ".github/workflows/build-core-arm32.yml"
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch melonDS core submodule
+        shell: bash
+        run: git submodule update --init --depth 1 melonDS-android-lib
+
+      - name: Configure (ARM32, interpreter only, no Qt/SDL, no OpenGL)
+        shell: pwsh
+        run: >
+          cmake -S melonDS-android-lib -B build -A ARM
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_QT_SDL=OFF
+          -DENABLE_JIT=OFF
+          -DENABLE_OGLRENDERER=OFF
+          -DENABLE_GDBSTUB=OFF
+          -DENABLE_LTO_RELEASE=OFF
+
+      - name: Build core library
+        shell: pwsh
+        run: cmake --build build --config Release --target core --parallel
+
+      - name: Upload core library
+        uses: actions/upload-artifact@v4
+        with:
+          name: melonds-core-arm32
+          path: |
+            build/**/*.lib
+            build/**/*.a
