@@ -1,0 +1,123 @@
+name: Build WP10 melonDS app (ARM32 appx)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "master" ]
+    paths:
+      - "wp10/**"
+      - "patches/**"
+      - ".github/workflows/build-wp10-app.yml"
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch melonDS core submodule
+        shell: bash
+        run: git submodule update --init --depth 1 melonDS-android-lib
+
+      - name: Apply Windows ARM32 patch to melonDS core
+        shell: bash
+        run: git -C melonDS-android-lib apply --verbose "$GITHUB_WORKSPACE/patches/core-windows-arm32.patch"
+
+      - name: Fetch dirent.h
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dirent | Out-Null
+          Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/tronkko/dirent/master/include/dirent.h" -OutFile "dirent/dirent.h"
+
+      - name: Install Ninja
+        shell: pwsh
+        run: choco install ninja -y --no-progress
+
+      - name: Set up MSVC for ARM32 with Windows SDK 10.0.22621
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64_arm
+          sdk: 10.0.22621.0
+
+      - name: Force-include MSVC compatibility header and disable char8_t
+        shell: pwsh
+        run: |
+          $h = Join-Path $env:GITHUB_WORKSPACE "patches/msvc_compat.h"
+          Add-Content -Path $env:GITHUB_ENV -Value "CL=/FI`"$h`" /Zc:char8_t-"
+
+      - name: Configure native bridge (ARM32)
+        shell: pwsh
+        run: >
+          cmake -S wp10/bridge -B build-bridge -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+          -DMELON_CORE_DIR="$env:GITHUB_WORKSPACE/melonDS-android-lib"
+          -DDIRENT_INCLUDE_DIRS="$env:GITHUB_WORKSPACE/dirent"
+
+      - name: Build native bridge
+        shell: pwsh
+        run: cmake --build build-bridge --target melonds_bridge --parallel
+
+      - name: Copy native bridge into app package
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem -Path build-bridge -Recurse -Filter melonds_bridge.dll | Select-Object -First 1
+          if (-not $dll) { throw "melonds_bridge.dll not found" }
+          New-Item -ItemType Directory -Force -Path "wp10/app/Native" | Out-Null
+          Copy-Item $dll.FullName "wp10/app/Native/melonds_bridge.dll"
+          Write-Host "Copied $($dll.FullName)"
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Generate exact-size Metro tile PNGs
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory -Force -Path "wp10\app\Assets" | Out-Null
+          $assets = @{
+            "wp10\app\Assets\StoreLogo.png" = @(50, 50)
+            "wp10\app\Assets\Square44x44Logo.png" = @(44, 44)
+            "wp10\app\Assets\Square150x150Logo.png" = @(150, 150)
+            "wp10\app\Assets\Wide310x150Logo.png" = @(310, 150)
+            "wp10\app\Assets\SplashScreen.png" = @(620, 300)
+          }
+          foreach ($k in $assets.Keys) {
+            $bmp = New-Object System.Drawing.Bitmap($assets[$k][0], $assets[$k][1])
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            if ($k -like "*SplashScreen*") { $g.Clear([System.Drawing.Color]::Black) }
+            else { $g.Clear([System.Drawing.Color]::FromArgb(255, 0, 120, 215)) }
+            $bmp.Save($k, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          }
+
+      - name: Generate self-signed test certificate
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=LumiaBuilder" -KeyUsage DigitalSignature -FriendlyName "LumiaBuilderTest" -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $pwd = ConvertTo-SecureString -String "lumia123" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath "wp10/app/LumiaBuilder_TempKey.pfx" -Password $pwd
+          Export-Certificate -Cert $cert -FilePath "wp10/app/LumiaBuilder_TempKey.cer"
+
+      - name: Restore NuGet packages
+        run: msbuild wp10/app/LumiaApp.csproj /t:Restore /p:Configuration=Release /p:Platform=ARM
+
+      - name: Build ARM .appx package
+        run: >
+          msbuild wp10/app/LumiaApp.csproj
+          /p:Configuration=Release
+          /p:Platform=ARM
+          /p:AppxBundle=Never
+          /p:UapAppxPackageBuildMode=SideloadOnly
+          /p:PackageCertificateKeyFile=LumiaBuilder_TempKey.pfx
+          /p:PackageCertificatePassword=lumia123
+
+      - name: Upload .appx artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: melonds-wp10-arm-appx
+          path: |
+            wp10/app/AppPackages/**/*.appx
+            wp10/app/AppPackages/**/*.cer
+            wp10/app/LumiaBuilder_TempKey.cer
