@@ -10,6 +10,9 @@ namespace LumiaApp
 {
     public sealed partial class StartPage : Page
     {
+        private const string AppShowKeypadDefaultKey = "app_show_keypad_default";
+        private const string AppAudioEnabledKey = "app_audio_enabled";
+
         public StartPage()
         {
             this.InitializeComponent();
@@ -18,7 +21,32 @@ namespace LumiaApp
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
             base.OnNavigatedTo(e);
+            LoadAppSettings();
             Refresh();
+        }
+
+        private void LoadAppSettings()
+        {
+            DefaultKeypadToggleItem.IsChecked = GetBoolSetting(AppShowKeypadDefaultKey, true);
+            AudioToggleItem.IsChecked = GetBoolSetting(AppAudioEnabledKey, true);
+        }
+
+        private static bool GetBoolSetting(string key, bool defaultValue)
+        {
+            object val;
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(key, out val) && val is bool)
+                return (bool)val;
+            return defaultValue;
+        }
+
+        private void DefaultKeypadToggleItem_Click(object sender, RoutedEventArgs e)
+        {
+            ApplicationData.Current.LocalSettings.Values[AppShowKeypadDefaultKey] = DefaultKeypadToggleItem.IsChecked;
+        }
+
+        private void AudioToggleItem_Click(object sender, RoutedEventArgs e)
+        {
+            ApplicationData.Current.LocalSettings.Values[AppAudioEnabledKey] = AudioToggleItem.IsChecked;
         }
 
         private void Refresh()

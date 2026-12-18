@@ -67,6 +67,8 @@ namespace LumiaApp
         private bool navigatingAway;
         private string currentRomKey;
         private const string RomKeypadPrefix = "rom_keypad_";
+        private const string AppShowKeypadDefaultKey = "app_show_keypad_default";
+        private const string AppAudioEnabledKey = "app_audio_enabled";
 
         public MainPage()
         {
@@ -173,6 +175,7 @@ namespace LumiaApp
         private void StartAudio()
         {
             StopAudio();
+            if (!GetAppBoolSetting(AppAudioEnabledKey, true)) return;
             try
             {
                 int rate = mel_get_audio_sample_rate();
@@ -368,13 +371,22 @@ namespace LumiaApp
             return key;
         }
 
+        private static bool GetAppBoolSetting(string key, bool defaultValue)
+        {
+            object val;
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(key, out val) && val is bool)
+                return (bool)val;
+            return defaultValue;
+        }
+
         private static bool LoadKeypadVisibility(string romKey)
         {
-            if (string.IsNullOrEmpty(romKey)) return true;
+            bool defaultShow = GetAppBoolSetting(AppShowKeypadDefaultKey, true);
+            if (string.IsNullOrEmpty(romKey)) return defaultShow;
             object val;
             if (ApplicationData.Current.LocalSettings.Values.TryGetValue(RomKeypadPrefix + romKey, out val) && val is bool)
                 return (bool)val;
-            return true;
+            return defaultShow;
         }
 
         private static void SaveKeypadVisibility(string romKey, bool visible)

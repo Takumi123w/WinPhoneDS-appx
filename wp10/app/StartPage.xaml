@@ -11,10 +11,33 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Margin="16,14,16,6">
-            <TextBlock Text="melonDS" FontSize="30" FontWeight="Bold" Foreground="#00ABA9"/>
-            <TextBlock Text="Nintendo DS emulator for Windows 10 Mobile" FontSize="13" Foreground="#AAAAAA"/>
-        </StackPanel>
+        <Grid Grid.Row="0" Margin="16,14,16,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="melonDS" FontSize="30" FontWeight="Bold" Foreground="#00ABA9"/>
+                <TextBlock Text="Nintendo DS emulator for Windows 10 Mobile" FontSize="13" Foreground="#AAAAAA"/>
+            </StackPanel>
+            <Button x:Name="AppSettingsButton" Grid.Column="1"
+                    FontFamily="Segoe MDL2 Assets" Content="&#xE713;"
+                    FontSize="16" Padding="10,6" VerticalAlignment="Top"
+                    Margin="8,4,0,0">
+                <Button.Flyout>
+                    <MenuFlyout>
+                        <ToggleMenuFlyoutItem x:Name="DefaultKeypadToggleItem"
+                                              Text="Show keypad by default"
+                                              IsChecked="True"
+                                              Click="DefaultKeypadToggleItem_Click"/>
+                        <ToggleMenuFlyoutItem x:Name="AudioToggleItem"
+                                              Text="Enable audio"
+                                              IsChecked="True"
+                                              Click="AudioToggleItem_Click"/>
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>
 
         <TextBlock Grid.Row="1" Text="RECENT GAMES" FontSize="13" FontWeight="SemiBold"
                    Foreground="#00ABA9" Margin="16,10,16,4"/>
