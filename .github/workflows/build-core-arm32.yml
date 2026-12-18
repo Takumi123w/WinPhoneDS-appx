@@ -28,6 +28,7 @@ jobs:
           -DENABLE_OGLRENDERER=OFF
           -DENABLE_GDBSTUB=OFF
           -DENABLE_LTO_RELEASE=OFF
+          -DCMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION=10.0.22621.0
 
       - name: Build core library
         shell: pwsh
