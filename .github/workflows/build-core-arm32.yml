@@ -28,6 +28,12 @@ jobs:
           arch: amd64_arm
           sdk: 10.0.22621.0
 
+      - name: Fetch dirent.h (Windows vcpkg dependency of the core)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dirent | Out-Null
+          Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/tronkko/dirent/master/include/dirent.h" -OutFile "dirent/dirent.h"
+
       - name: Configure (ARM32, interpreter only, no Qt/SDL, no OpenGL)
         shell: pwsh
         run: >
@@ -39,6 +45,7 @@ jobs:
           -DENABLE_OGLRENDERER=OFF
           -DENABLE_GDBSTUB=OFF
           -DENABLE_LTO_RELEASE=OFF
+          -DDIRENT_INCLUDE_DIRS="${{ github.workspace }}/dirent"
 
       - name: Build core library
         shell: pwsh
