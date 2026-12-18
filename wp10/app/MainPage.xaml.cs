@@ -3,6 +3,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Media.Core;
+using Windows.Media.MediaProperties;
 using Windows.Storage;
 using Windows.Storage.AccessCache;
 using Windows.UI.Xaml;
@@ -38,12 +40,29 @@ namespace LumiaApp
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
         private static extern void mel_set_touch(int x, int y, int pressed);
 
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int mel_get_audio_sample_rate();
+
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int mel_get_audio_size();
+
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int mel_read_audio([Out] short[] dst, int maxSamples);
+
         // Both DS screens stacked: 256 x 192 top, then 256 x 192 bottom.
         private const int ScreenWidth = 256;
         private const int ScreenHeight = 384;
+        private const int AudioChunkFrames = 1024;
+        private const int AudioSilenceFrames = 512;
 
         private readonly uint[] frame = new uint[ScreenWidth * ScreenHeight];
         private readonly WriteableBitmap bitmap = new WriteableBitmap(ScreenWidth, ScreenHeight);
+        private readonly short[] audioShorts = new short[AudioChunkFrames * 2];
+        private readonly byte[] audioBytes = new byte[AudioChunkFrames * 4];
+        private MediaStreamSource audioSource;
+        private uint audioSampleRate = 48000;
+        private TimeSpan audioTimestamp;
+        private volatile bool audioActive;
         private bool running;
         private bool navigatingAway;
 
@@ -98,6 +117,7 @@ namespace LumiaApp
                 }
 
                 ReleaseAllInput();
+                StartAudio();
                 StatusText.Text = source.Name;
                 running = true;
                 CompositionTarget.Rendering += OnRendering;
@@ -138,9 +158,103 @@ namespace LumiaApp
 
         private void StopEmulation()
         {
+            StopAudio();
             if (!running) return;
             running = false;
             CompositionTarget.Rendering -= OnRendering;
+        }
+
+        // ---- Audio output (stereo 16-bit PCM via MediaStreamSource) ----
+
+        private void StartAudio()
+        {
+            StopAudio();
+            try
+            {
+                int rate = mel_get_audio_sample_rate();
+                audioSampleRate = rate > 0 ? (uint)rate : 48000;
+                audioTimestamp = TimeSpan.Zero;
+
+                var encoding = AudioEncodingProperties.CreatePcm(audioSampleRate, 2, 16);
+                var descriptor = new AudioStreamDescriptor(encoding);
+                audioSource = new MediaStreamSource(descriptor)
+                {
+                    BufferTime = TimeSpan.FromMilliseconds(50),
+                    CanSeek = false
+                };
+                audioSource.Starting += AudioSource_Starting;
+                audioSource.SampleRequested += AudioSource_SampleRequested;
+
+                audioActive = true;
+                AudioPlayer.SetMediaStreamSource(audioSource);
+                AudioPlayer.Play();
+            }
+            catch (Exception)
+            {
+                // Audio is optional; keep emulation running if the pipeline fails.
+                StopAudio();
+            }
+        }
+
+        private void StopAudio()
+        {
+            audioActive = false;
+            if (audioSource != null)
+            {
+                audioSource.Starting -= AudioSource_Starting;
+                audioSource.SampleRequested -= AudioSource_SampleRequested;
+                audioSource = null;
+            }
+            try
+            {
+                AudioPlayer.Stop();
+                AudioPlayer.Source = null;
+            }
+            catch (Exception) { }
+        }
+
+        private void AudioSource_Starting(MediaStreamSource sender, MediaStreamSourceStartingEventArgs args)
+        {
+            args.Request.SetActualStartPosition(audioTimestamp);
+        }
+
+        private void AudioSource_SampleRequested(MediaStreamSource sender, MediaStreamSourceSampleRequestedEventArgs args)
+        {
+            if (!audioActive)
+            {
+                args.Request.Sample = null;
+                return;
+            }
+
+            try
+            {
+                int frames = mel_read_audio(audioShorts, AudioChunkFrames);
+                int byteCount;
+                if (frames > 0)
+                {
+                    byteCount = frames * 4;
+                    Buffer.BlockCopy(audioShorts, 0, audioBytes, 0, byteCount);
+                }
+                else
+                {
+                    frames = AudioSilenceFrames;
+                    byteCount = frames * 4;
+                    Array.Clear(audioBytes, 0, byteCount);
+                }
+
+                // Copy into a dedicated buffer because MediaStreamSample retains the IBuffer asynchronously.
+                var chunk = new byte[byteCount];
+                Buffer.BlockCopy(audioBytes, 0, chunk, 0, byteCount);
+
+                var sample = MediaStreamSample.CreateFromBuffer(chunk.AsBuffer(), audioTimestamp);
+                sample.Duration = TimeSpan.FromTicks((long)frames * TimeSpan.TicksPerSecond / audioSampleRate);
+                audioTimestamp += sample.Duration;
+                args.Request.Sample = sample;
+            }
+            catch (Exception)
+            {
+                args.Request.Sample = null;
+            }
         }
 
         private void ReleaseAllInput()
@@ -282,6 +396,7 @@ namespace LumiaApp
         {
             navigatingAway = true;
             // Always detach, even if a pending OnNavigatedTo hadn't set running yet.
+            StopAudio();
             running = false;
             CompositionTarget.Rendering -= OnRendering;
             mel_shutdown();

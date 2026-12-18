@@ -4,12 +4,14 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include "NDS.h"
 #include "Args.h"
 #include "NDSCart.h"
 #include "GPU.h"
 #include "GPU3D_Soft.h"
+#include "SPU.h"
 #include "BridgeState.h"
 
 using namespace melonDS;
@@ -22,6 +24,7 @@ std::string SaveName = "game";
 namespace
 {
 std::unique_ptr<NDS> g_nds;
+std::mutex g_audioMutex;
 unsigned long long g_frames = 0;
 
 // melonDS key bits are active-low: 0xFFF means every key is released.
@@ -82,7 +85,10 @@ __declspec(dllexport) void mel_set_save_name(const char* name)
 
 __declspec(dllexport) int mel_boot_rom(const char* romPath)
 {
-    g_nds.reset();
+    {
+        std::lock_guard<std::mutex> lock(g_audioMutex);
+        g_nds.reset();
+    }
     g_frames = 0;
     Platform::Log(Platform::Info, "boot: rom=%s", romPath ? romPath : "(null)");
 
@@ -148,8 +154,12 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
     NDSArgs args {
         .JIT = std::nullopt, // no JIT in this build (interpreter only)
     };
-    g_nds = std::make_unique<NDS>(std::move(args), nullptr);
-    g_nds->GPU.SetRenderer3D(std::make_unique<SoftRenderer>());
+    auto nds = std::make_unique<NDS>(std::move(args), nullptr);
+    nds->GPU.SetRenderer3D(std::make_unique<SoftRenderer>());
+    {
+        std::lock_guard<std::mutex> lock(g_audioMutex);
+        g_nds = std::move(nds);
+    }
     Platform::Log(Platform::Info, "boot: core created (interpreter, software renderer, FreeBIOS)");
 
     // Match the Android frontend's boot order: reset the console before inserting
@@ -160,6 +170,7 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
     if (!cart)
     {
         Platform::Log(Platform::Error, "boot: ParseROM failed (not a valid NDS ROM?)");
+        std::lock_guard<std::mutex> lock(g_audioMutex);
         g_nds.reset();
         return 3;
     }
@@ -220,8 +231,32 @@ __declspec(dllexport) void mel_copy_frame(uint32_t* dst)
 
 __declspec(dllexport) void mel_shutdown()
 {
+    std::lock_guard<std::mutex> lock(g_audioMutex);
     if (g_nds) Platform::Log(Platform::Info, "shutdown after %llu frames", g_frames);
     g_nds.reset();
+}
+
+// Output sample rate configured in NDSArgs (default 48000 Hz stereo 16-bit PCM).
+__declspec(dllexport) int mel_get_audio_sample_rate()
+{
+    return 48000;
+}
+
+// Number of stereo frames currently waiting in the SPU output buffer.
+__declspec(dllexport) int mel_get_audio_size()
+{
+    std::lock_guard<std::mutex> lock(g_audioMutex);
+    return g_nds ? g_nds->SPU.GetOutputSize() : 0;
+}
+
+// Reads up to maxSamples interleaved stereo 16-bit frames (2 * maxSamples int16 values).
+// Returns the number of stereo frames actually written to dst.
+__declspec(dllexport) int mel_read_audio(int16_t* dst, int maxSamples)
+{
+    if (!dst || maxSamples <= 0) return 0;
+    std::lock_guard<std::mutex> lock(g_audioMutex);
+    if (!g_nds) return 0;
+    return g_nds->SPU.ReadOutput(dst, maxSamples);
 }
 
 // Press/release a DS button. key uses the same indices as the Android frontend.

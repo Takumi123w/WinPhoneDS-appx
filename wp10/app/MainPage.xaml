@@ -24,6 +24,10 @@
                     Click="ToggleKeypadButton_Click" Margin="8,0,0,0"/>
         </Grid>
 
+        <!-- Hidden audio output element driven by MediaStreamSource from mel_read_audio. -->
+        <MediaElement x:Name="AudioPlayer" AutoPlay="True" RealTimePlayback="True"
+                      AudioCategory="GameEffects" Visibility="Collapsed"/>
+
         <!-- Both screens stacked: 256x192 top, then 256x192 bottom. Touching the
              lower half of this image maps to the DS touchscreen. -->
         <Image x:Name="Screen" Grid.Row="1" Stretch="Uniform"
