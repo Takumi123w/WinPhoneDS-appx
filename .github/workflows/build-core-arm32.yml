@@ -20,6 +20,8 @@ jobs:
 
       - name: Configure (ARM32, interpreter only, no Qt/SDL, no OpenGL)
         shell: pwsh
+        env:
+          WindowsSDKVersion: "10.0.22621.0\\"
         run: >
           cmake -S melonDS-android-lib -B build -A ARM
           -DCMAKE_BUILD_TYPE=Release
