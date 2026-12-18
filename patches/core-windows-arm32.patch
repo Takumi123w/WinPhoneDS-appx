@@ -44,3 +44,66 @@ index 7379329..008ad02 100644
  }
  
  } // namespace std20
+diff --git a/src/teakra/src/interpreter.h b/src/teakra/src/interpreter.h
+index 04815ee..757e5d4 100644
+--- a/src/teakra/src/interpreter.h
++++ b/src/teakra/src/interpreter.h
+@@ -1,3 +1,4 @@
++#include <cstdlib>
+ #pragma once
+ #include <utility>
+ #include <atomic>
+@@ -295,7 +296,7 @@ public:
+         SatAndSetAccAndFlag(d1, v); // only this one affects flags (except for fl)
+     }
+     void trap() {
+-        throw UnimplementedException("trap");
++        std::abort();
+     }
+ 
+     void DoMultiplication(u32 unit, bool x_sign, bool y_sign) {
+@@ -482,7 +483,7 @@ public:
+                 AlmOp::Or, AlmOp::And, AlmOp::Xor, AlmOp::Add, AlmOp::Cmp, AlmOp::Sub,
+             };
+             if (allowed_instruction.count(op.GetName()) == 0)
+-                throw UnimplementedException("weird alm"); // weird effect. probably undefined
++                std::abort(); // weird effect. probably undefined
+         };
+         switch (a.GetName()) {
+         // need more test
+@@ -634,7 +635,7 @@ public:
+         if (b.GetName() == RegName::p) {
+             bv = (u16)(ProductToBus40(Px{0}) >> 16);
+         } else if (b.GetName() == RegName::a0 || b.GetName() == RegName::a1) {
+-            throw UnimplementedException("weird alb"); // weird effect;
++            std::abort(); // weird effect;
+         } else {
+             bv = RegToBus16(b.GetName());
+         }
+@@ -3478,7 +3479,7 @@ private:
+         } else { // OffsetValue::MinusOne
+             if (!emod)
+                 return address - 1;
+-            //throw UnimplementedException("weird OffsetAddress");
++            //std::abort();
+             // TODO: sometimes this would return two addresses,
+             // neither of which is the original Rn value.
+             // This only happens for memory writing, but not for memory reading.
+diff --git a/src/teakra/src/operand.h b/src/teakra/src/operand.h
+index 67900bd..f974c2b 100644
+--- a/src/teakra/src/operand.h
++++ b/src/teakra/src/operand.h
+@@ -1,3 +1,4 @@
++#include <cstdlib>
+ #pragma once
+ #include "common_types.h"
+ 
+@@ -116,7 +117,7 @@ struct AtConst {
+ 
+ constexpr unsigned intlog2(unsigned n) {
+     if (n % 2 != 0)
+-        throw "wtf";
++        std::abort();
+     return (n == 2) ? 1 : 1 + intlog2(n / 2);
+ }
+ 

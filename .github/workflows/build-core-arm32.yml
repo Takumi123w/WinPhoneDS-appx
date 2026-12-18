@@ -49,7 +49,7 @@ jobs:
         run: >
           cmake -S melonDS-android-lib -B build -G Ninja
           -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_C_FLAGS="--target=armv7-pc-windows-msvc" -DCMAKE_CXX_FLAGS="--target=armv7-pc-windows-msvc"
+          -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_C_FLAGS="--target=armv7-pc-windows-msvc" -DCMAKE_CXX_FLAGS="--target=armv7-pc-windows-msvc -fno-exceptions"
           -DBUILD_QT_SDL=OFF
           -DENABLE_JIT=OFF
           -DENABLE_OGLRENDERER=OFF
@@ -59,7 +59,7 @@ jobs:
 
       - name: Build core library
         shell: pwsh
-        run: cmake --build build --target core --parallel
+        run: cmake --build build --target core --parallel -- -k 0
 
       - name: Upload core library
         uses: actions/upload-artifact@v4
