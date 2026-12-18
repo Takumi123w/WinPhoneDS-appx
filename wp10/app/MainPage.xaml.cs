@@ -7,6 +7,7 @@ using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Imaging;
 
@@ -19,6 +20,9 @@ namespace LumiaApp
         private static extern void mel_set_data_dir([MarshalAs(UnmanagedType.LPStr)] string dir);
 
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+        private static extern void mel_set_save_name([MarshalAs(UnmanagedType.LPStr)] string name);
+
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
         private static extern int mel_boot_rom([MarshalAs(UnmanagedType.LPStr)] string romPath);
 
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -29,6 +33,12 @@ namespace LumiaApp
 
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
         private static extern void mel_shutdown();
+
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void mel_set_key(int key, int pressed);
+
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void mel_set_touch(int x, int y, int pressed);
 
         // Both DS screens stacked: 256 x 192 top, then 256 x 192 bottom.
         private const int ScreenWidth = 256;
@@ -72,6 +82,7 @@ namespace LumiaApp
             int result;
             try
             {
+                mel_set_save_name(Path.GetFileNameWithoutExtension(file.Name));
                 result = mel_boot_rom(copy.Path);
             }
             catch (Exception ex)
@@ -84,6 +95,9 @@ namespace LumiaApp
                 StatusText.Text = "Failed to load ROM (code " + result + ")";
                 return;
             }
+
+            // Make sure no control is stuck down from a previous game.
+            ReleaseAllInput();
 
             StatusText.Text = file.Name;
             running = true;
@@ -122,6 +136,100 @@ namespace LumiaApp
             if (!running) return;
             running = false;
             CompositionTarget.Rendering -= OnRendering;
+        }
+
+        private void ReleaseAllInput()
+        {
+            try
+            {
+                for (int key = 0; key < 12; key++) mel_set_key(key, 0);
+                mel_set_touch(0, 0, 0);
+            }
+            catch (Exception)
+            {
+                // Input is optional; never let it break emulation.
+            }
+        }
+
+        // ---- On-screen DS buttons ----
+
+        private void Key_PointerPressed(object sender, PointerRoutedEventArgs e)
+        {
+            SetKeyFromTag(sender, 1);
+            Capture(sender as UIElement, e, true);
+        }
+
+        private void Key_PointerReleased(object sender, PointerRoutedEventArgs e)
+        {
+            SetKeyFromTag(sender, 0);
+            Capture(sender as UIElement, e, false);
+        }
+
+        private static void Capture(UIElement element, PointerRoutedEventArgs e, bool capture)
+        {
+            if (element == null) return;
+            try
+            {
+                if (capture) element.CapturePointer(e.Pointer);
+                else element.ReleasePointerCapture(e.Pointer);
+            }
+            catch (Exception)
+            {
+                // Capturing is best-effort; the key state is already updated.
+            }
+        }
+
+        private void SetKeyFromTag(object sender, int pressed)
+        {
+            var element = sender as FrameworkElement;
+            if (element == null || element.Tag == null) return;
+            int key;
+            if (!int.TryParse(element.Tag.ToString(), out key)) return;
+            try { mel_set_key(key, pressed); }
+            catch (Exception) { }
+        }
+
+        // ---- Bottom-screen touch ----
+
+        private void Screen_PointerPressed(object sender, PointerRoutedEventArgs e)
+        {
+            Capture(Screen, e, true);
+            SetTouch(e, 1);
+        }
+
+        private void Screen_PointerMoved(object sender, PointerRoutedEventArgs e)
+        {
+            // Mouse hover fires PointerMoved with no contact; only drag while held.
+            if (!e.Pointer.IsInContact) return;
+            SetTouch(e, 1);
+        }
+
+        private void Screen_PointerReleased(object sender, PointerRoutedEventArgs e)
+        {
+            Capture(Screen, e, false);
+            try { mel_set_touch(0, 0, 0); }
+            catch (Exception) { }
+        }
+
+        private void SetTouch(PointerRoutedEventArgs e, int pressed)
+        {
+            try
+            {
+                // The Image uses Stretch=Uniform, so undo the letterboxing to get
+                // the pixel inside the 256x384 frame, then offset into the lower
+                // (touch) screen.
+                double scale = Math.Min(Screen.ActualWidth / ScreenWidth, Screen.ActualHeight / ScreenHeight);
+                if (scale <= 0) return;
+                var p = e.GetCurrentPoint(Screen).Position;
+                double offsetX = (Screen.ActualWidth - ScreenWidth * scale) / 2;
+                double offsetY = (Screen.ActualHeight - ScreenHeight * scale) / 2;
+                int x = (int)((p.X - offsetX) / scale);
+                int y = (int)((p.Y - offsetY) / scale) - 192;
+
+                if (x >= 0 && x < 256 && y >= 0 && y < 192)
+                    mel_set_touch(x, y, pressed);
+            }
+            catch (Exception) { }
         }
 
         private void CopyLogButton_Click(object sender, RoutedEventArgs e)

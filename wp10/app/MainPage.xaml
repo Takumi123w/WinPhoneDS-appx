@@ -7,6 +7,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <StackPanel Orientation="Horizontal" Grid.Row="0" Margin="8">
             <Button x:Name="OpenRomButton" Content="Open ROM" Click="OpenRomButton_Click"/>
@@ -14,6 +15,71 @@
             <TextBlock x:Name="StatusText" Text="No game loaded" Foreground="#FFFFFF"
                        VerticalAlignment="Center" Margin="12,0,0,0"/>
         </StackPanel>
-        <Image x:Name="Screen" Grid.Row="1" Stretch="Uniform"/>
+
+        <!-- Both screens stacked: 256x192 top, then 256x192 bottom. Touching the
+             lower half of this image maps to the DS touchscreen. -->
+        <Image x:Name="Screen" Grid.Row="1" Stretch="Uniform"
+               PointerPressed="Screen_PointerPressed"
+               PointerMoved="Screen_PointerMoved"
+               PointerReleased="Screen_PointerReleased"
+               PointerCanceled="Screen_PointerReleased"/>
+
+        <Border Grid.Row="2" Background="#222222" Padding="4,6">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- D-pad -->
+                <Grid Grid.Column="0" Width="138" Height="138" Margin="8,0">
+                    <Button Content="▲" Tag="6" Width="44" Height="44" MinWidth="0" MinHeight="0"
+                            Padding="0" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Top"
+                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                            PointerCanceled="Key_PointerReleased"/>
+                    <Button Content="▼" Tag="7" Width="44" Height="44" MinWidth="0" MinHeight="0"
+                            Padding="0" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                            PointerCanceled="Key_PointerReleased"/>
+                    <Button Content="◀" Tag="5" Width="44" Height="44" MinWidth="0" MinHeight="0"
+                            Padding="0" FontSize="16" HorizontalAlignment="Left" VerticalAlignment="Center"
+                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                            PointerCanceled="Key_PointerReleased"/>
+                    <Button Content="▶" Tag="4" Width="44" Height="44" MinWidth="0" MinHeight="0"
+                            Padding="0" FontSize="16" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                            PointerCanceled="Key_PointerReleased"/>
+                </Grid>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                    <Button Content="L" Tag="9" Width="44" Height="44" MinWidth="0" MinHeight="0"
+                            Padding="0" Margin="2,0" PointerPressed="Key_PointerPressed"
+                            PointerReleased="Key_PointerReleased" PointerCanceled="Key_PointerReleased"/>
+                    <Button Content="SEL" Tag="2" Width="52" Height="44" MinWidth="0" MinHeight="0"
+                            Padding="0" FontSize="12" Margin="2,0" PointerPressed="Key_PointerPressed"
+                            PointerReleased="Key_PointerReleased" PointerCanceled="Key_PointerReleased"/>
+                    <Button Content="STA" Tag="3" Width="52" Height="44" MinWidth="0" MinHeight="0"
+                            Padding="0" FontSize="12" Margin="2,0" PointerPressed="Key_PointerPressed"
+                            PointerReleased="Key_PointerReleased" PointerCanceled="Key_PointerReleased"/>
+                    <Button Content="R" Tag="8" Width="44" Height="44" MinWidth="0" MinHeight="0"
+                            Padding="0" Margin="2,0" PointerPressed="Key_PointerPressed"
+                            PointerReleased="Key_PointerReleased" PointerCanceled="Key_PointerReleased"/>
+                </StackPanel>
+
+                <!-- Face buttons -->
+                <Grid Grid.Column="2" Width="98" Height="138" Margin="8,0">
+                    <Button Content="B" Tag="1" Width="46" Height="46" MinWidth="0" MinHeight="0"
+                            Padding="0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                            PointerCanceled="Key_PointerReleased"/>
+                    <Button Content="A" Tag="0" Width="46" Height="46" MinWidth="0" MinHeight="0"
+                            Padding="0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                            PointerCanceled="Key_PointerReleased"/>
+                </Grid>
+            </Grid>
+        </Border>
     </Grid>
 </Page>

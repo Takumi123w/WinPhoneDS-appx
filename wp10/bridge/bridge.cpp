@@ -10,13 +10,23 @@
 #include "NDSCart.h"
 #include "GPU.h"
 #include "GPU3D_Soft.h"
+#include "BridgeState.h"
 
 using namespace melonDS;
+
+namespace BridgeState
+{
+std::string SaveName = "game";
+}
 
 namespace
 {
 std::unique_ptr<NDS> g_nds;
 unsigned long long g_frames = 0;
+
+// melonDS key bits are active-low: 0xFFF means every key is released.
+// Standard mapping: 0=A 1=B 2=Select 3=Start 4=Right 5=Left 6=Up 7=Down 8=R 9=L.
+u32 g_keyMask = 0xFFF;
 
 // Logs how many pixels of the current front buffer are white, black or other colours,
 // to tell a blank/white emulator output apart from a display problem.
@@ -54,6 +64,22 @@ extern "C"
 
 __declspec(dllexport) void mel_shutdown();
 
+// Set the base name of the save file for the ROM about to be booted. Keeps saves
+// of different games separate; invalid filename characters become underscores.
+__declspec(dllexport) void mel_set_save_name(const char* name)
+{
+    std::string n = name ? name : "game";
+    for (char& c : n)
+    {
+        if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' ||
+            c == '"' || c == '<' || c == '>' || c == '|')
+            c = '_';
+    }
+    if (n.empty()) n = "game";
+    if (n.size() > 64) n.resize(64);
+    BridgeState::SaveName = std::move(n);
+}
+
 __declspec(dllexport) int mel_boot_rom(const char* romPath)
 {
     g_nds.reset();
@@ -78,14 +104,46 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
     }
     Platform::Log(Platform::Info, "boot: ROM size %ld bytes", len);
 
+    if (len > 0x40000000)
+    {
+        fclose(f);
+        Platform::Log(Platform::Error, "boot: ROM too large (%ld bytes)", len);
+        return 2;
+    }
+
     auto data = std::make_unique<u8[]>(static_cast<size_t>(len));
-    size_t got = fread(data.get(), 1, static_cast<size_t>(len), f);
+    size_t got = fread(data.get(), 1, static_cast<u32>(len), f);
     fclose(f);
-    if (got != static_cast<size_t>(len))
+    if (got != static_cast<u32>(len))
     {
         Platform::Log(Platform::Error, "boot: short read %zu of %ld", got, len);
         return 2;
     }
+
+    // Load this game's save data, if any, so the cart starts from the last session.
+    std::unique_ptr<u8[]> sram;
+    u32 sramLen = 0;
+    std::string savPath = Platform::GetLocalFilePath(BridgeState::SaveName + ".sav");
+    FILE* sf = nullptr;
+    if (fopen_s(&sf, savPath.c_str(), "rb") == 0 && sf)
+    {
+        if (fseek(sf, 0, SEEK_END) == 0)
+        {
+            long sl = ftell(sf);
+            if (sl > 0 && sl <= 0x400000)
+            {
+                fseek(sf, 0, SEEK_SET);
+                sram = std::make_unique<u8[]>(static_cast<size_t>(sl));
+                sramLen = static_cast<u32>(fread(sram.get(), 1, static_cast<size_t>(sl), sf));
+                Platform::Log(Platform::Info, "boot: loaded %u bytes of save data", sramLen);
+            }
+        }
+        fclose(sf);
+    }
+
+    NDSCart::NDSCartArgs cartargs;
+    cartargs.SRAM = std::move(sram);
+    cartargs.SRAMLength = sramLen;
 
     NDSArgs args {
         .JIT = std::nullopt, // no JIT in this build (interpreter only)
@@ -94,7 +152,11 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
     g_nds->GPU.SetRenderer3D(std::make_unique<SoftRenderer>());
     Platform::Log(Platform::Info, "boot: core created (interpreter, software renderer, FreeBIOS)");
 
-    auto cart = NDSCart::ParseROM(std::move(data), static_cast<u32>(len), nullptr, std::nullopt);
+    // Match the Android frontend's boot order: reset the console before inserting
+    // the cartridge, then set up direct boot and start.
+    g_nds->Reset();
+
+    auto cart = NDSCart::ParseROM(std::move(data), static_cast<u32>(len), nullptr, std::move(cartargs));
     if (!cart)
     {
         Platform::Log(Platform::Error, "boot: ParseROM failed (not a valid NDS ROM?)");
@@ -103,7 +165,22 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
     }
     Platform::Log(Platform::Info, "boot: cartridge parsed");
     g_nds->NDSCartSlot.SetCart(std::move(cart));
-    g_nds->Reset();
+
+    // FreeBIOS cannot boot the generated firmware ("NDS::NeedsDirectBoot()" returns
+    // true for this configuration). Without direct boot the ARM9/ARM7 never jump to
+    // the game entry points, the displays stay powered off, and the white framebuffer
+    // left by GPU::Reset() is shown forever. The Android frontend does the same in
+    // MelonInstance::start(), so do it here before Start().
+    if (g_nds->NeedsDirectBoot())
+    {
+        Platform::Log(Platform::Info, "boot: setting up direct boot (FreeBIOS cannot boot firmware)");
+        g_nds->SetupDirectBoot("");
+    }
+
+    // Reset() restores the default key state; reapply whatever the on-screen
+    // controls are currently holding down.
+    g_nds->SetKeyMask(g_keyMask);
+
     g_nds->Start();
     Platform::Log(Platform::Info, "boot: emulator started");
     return 0;
@@ -122,7 +199,8 @@ __declspec(dllexport) void mel_run_frame()
 }
 
 // Copies both screens: dst must hold 256*384 u32 pixels (top screen first, then bottom).
-// Pixels are 0xFFRRGGBB in memory order BGRA, matching a Bgra8 WriteableBitmap.
+// The soft renderer stores 0xAARRGGBB, i.e. BGRA bytes in memory, which is exactly
+// the layout of a Bgra8 WriteableBitmap, so a straight memcpy is correct.
 __declspec(dllexport) void mel_copy_frame(uint32_t* dst)
 {
     const size_t screenPixels = 256 * 192;
@@ -144,6 +222,31 @@ __declspec(dllexport) void mel_shutdown()
 {
     if (g_nds) Platform::Log(Platform::Info, "shutdown after %llu frames", g_frames);
     g_nds.reset();
+}
+
+// Press/release a DS button. key uses the same indices as the Android frontend.
+__declspec(dllexport) void mel_set_key(int key, int pressed)
+{
+    if (key < 0 || key > 11) return;
+    if (pressed) g_keyMask &= ~(1u << key);
+    else g_keyMask |= (1u << key);
+    if (g_nds) g_nds->SetKeyMask(g_keyMask);
+}
+
+// Touch the bottom screen at DS coordinates (x: 0..255, y: 0..191).
+__declspec(dllexport) void mel_set_touch(int x, int y, int pressed)
+{
+    if (!g_nds) return;
+    if (!pressed)
+    {
+        g_nds->ReleaseScreen();
+        return;
+    }
+    if (x < 0) x = 0;
+    if (x > 255) x = 255;
+    if (y < 0) y = 0;
+    if (y > 191) y = 191;
+    g_nds->TouchScreen(static_cast<u16>(x), static_cast<u16>(y));
 }
 
 } // extern "C"

@@ -6,6 +6,7 @@
 #include <string>
 #include <functional>
 #include "Platform.h"
+#include "BridgeState.h"
 
 namespace melonDS::Platform
 {
@@ -310,8 +311,20 @@ u64 GetUSCount()
     return (u64)((double)now.QuadPart * 1000000.0 / (double)freq.QuadPart);
 }
 
-// Save persistence is not implemented yet in this first UWP build.
-void WriteNDSSave(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen, void* userdata) {}
+// Persist the cartridge's save RAM into the app's local folder. The core hands us
+// the whole buffer plus the changed range; rewriting the whole file is simple and
+// cheap enough at the rate DS games write saves.
+void WriteNDSSave(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen, void* userdata)
+{
+    if (g_dataDir.empty() || !savedata || savelen == 0) return;
+    std::string path = g_dataDir + "\\" + BridgeState::SaveName + ".sav";
+    FILE* f = nullptr;
+    if (fopen_s(&f, path.c_str(), "wb") == 0 && f)
+    {
+        fwrite(savedata, 1, savelen, f);
+        fclose(f);
+    }
+}
 void WriteGBASave(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen, void* userdata) {}
 void WriteFirmware(const Firmware& firmware, u32 writeoffset, u32 writelen, void* userdata) {}
 void WriteDateTime(int year, int month, int day, int hour, int minute, int second, void* userdata) {}
