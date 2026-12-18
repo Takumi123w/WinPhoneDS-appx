@@ -21,7 +21,7 @@ add_subdirectory(${MELON_CORE_DIR} core)
 
 add_library(melonds_bridge SHARED bridge.cpp Platform_UWP.cpp)
 target_include_directories(melonds_bridge PRIVATE ${MELON_CORE_DIR}/src)
-target_compile_definitions(melonds_bridge PRIVATE WINAPI_FAMILY=WINAPI_FAMILY_APP)
+target_compile_definitions(melonds_bridge PRIVATE WINAPI_FAMILY=WINAPI_FAMILY_APP NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(melonds_bridge PRIVATE core WindowsApp.lib)
 # Required so the DLL can be loaded from inside a UWP app package.
 target_link_options(melonds_bridge PRIVATE "/APPCONTAINER")
