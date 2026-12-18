@@ -41,8 +41,17 @@ namespace LumiaApp
         {
             this.InitializeComponent();
             Screen.Source = bitmap;
-            mel_set_data_dir(ApplicationData.Current.LocalFolder.Path);
             this.Unloaded += MainPage_Unloaded;
+            try
+            {
+                mel_set_data_dir(ApplicationData.Current.LocalFolder.Path);
+                StatusText.Text = "Ready. Open a .nds ROM.";
+            }
+            catch (Exception ex)
+            {
+                // Shown on screen instead of crashing, so the failure is visible.
+                StatusText.Text = "Native bridge failed: " + ex.GetType().Name + " " + ex.Message;
+            }
         }
 
         private async void OpenRomButton_Click(object sender, RoutedEventArgs e)
@@ -59,7 +68,16 @@ namespace LumiaApp
                 ApplicationData.Current.LocalFolder, "game.nds", NameCollisionOption.ReplaceExisting);
 
             StopEmulation();
-            int result = mel_boot_rom(copy.Path);
+            int result;
+            try
+            {
+                result = mel_boot_rom(copy.Path);
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "Boot failed: " + ex.GetType().Name + " " + ex.Message;
+                return;
+            }
             if (result != 0)
             {
                 StatusText.Text = "Failed to load ROM (code " + result + ")";
@@ -75,8 +93,18 @@ namespace LumiaApp
         {
             if (!running) return;
 
-            mel_run_frame();
-            mel_copy_frame(frame);
+            try
+            {
+                mel_run_frame();
+                mel_copy_frame(frame);
+            }
+            catch (Exception ex)
+            {
+                running = false;
+                CompositionTarget.Rendering -= OnRendering;
+                StatusText.Text = "Emulation stopped: " + ex.GetType().Name + " " + ex.Message;
+                return;
+            }
 
             byte[] bytes = new byte[frame.Length * 4];
             Buffer.BlockCopy(frame, 0, bytes, 0, bytes.Length);
