@@ -38,18 +38,18 @@ jobs:
           New-Item -ItemType Directory -Force -Path dirent | Out-Null
           Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/tronkko/dirent/master/include/dirent.h" -OutFile "dirent/dirent.h"
 
-      - name: Check clang-cl
+      - name: Force-include MSVC compatibility header and disable char8_t
         shell: pwsh
         run: |
-          $c = Get-Command clang-cl -ErrorAction SilentlyContinue
-          if ($c) { $c.Source; & clang-cl --version } else { Write-Host "clang-cl NOT FOUND" }
+          $h = Join-Path $env:GITHUB_WORKSPACE "patches/msvc_compat.h"
+          Add-Content -Path $env:GITHUB_ENV -Value "CL=/FI`"$h`" /Zc:char8_t-"
 
       - name: Configure (ARM32, interpreter only, no Qt/SDL, no OpenGL)
         shell: pwsh
         run: >
           cmake -S melonDS-android-lib -B build -G Ninja
           -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_C_FLAGS="--target=armv7-pc-windows-msvc" -DCMAKE_CXX_FLAGS="--target=armv7-pc-windows-msvc -fno-exceptions"
+          -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
           -DBUILD_QT_SDL=OFF
           -DENABLE_JIT=OFF
           -DENABLE_OGLRENDERER=OFF
