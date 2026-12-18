@@ -18,35 +18,31 @@ jobs:
         shell: bash
         run: git submodule update --init --depth 1 melonDS-android-lib
 
-      - name: Diagnose Windows SDK and ARM tools
+      - name: Install Ninja
         shell: pwsh
-        run: |
-          Write-Host "== Installed Windows Kits include dirs"
-          Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Include" | ForEach-Object { $_.Name }
-          Write-Host "== VS components with ARM tools"
-          & "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM -property installationPath
-          Write-Host "== ARM libs for 22621 present?"
-          Test-Path "C:\Program Files (x86)\Windows Kits\10\Lib\10.0.22621.0\um\arm"
+        run: choco install ninja -y --no-progress
+
+      - name: Set up MSVC for ARM32 with Windows SDK 10.0.22621
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64_arm
+          sdk: 10.0.22621.0
 
       - name: Configure (ARM32, interpreter only, no Qt/SDL, no OpenGL)
         shell: pwsh
-        env:
-          WindowsSDKVersion: "10.0.22621.0\\"
         run: >
-          cmake -S melonDS-android-lib -B build -A ARM
+          cmake -S melonDS-android-lib -B build -G Ninja
           -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
           -DBUILD_QT_SDL=OFF
           -DENABLE_JIT=OFF
           -DENABLE_OGLRENDERER=OFF
           -DENABLE_GDBSTUB=OFF
           -DENABLE_LTO_RELEASE=OFF
-          -T "version=10.0.22621.0"
-          -DCMAKE_SYSTEM_VERSION=10.0.22621.0
-          -DCMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION=10.0.22621.0
 
       - name: Build core library
         shell: pwsh
-        run: cmake --build build --config Release --target core --parallel
+        run: cmake --build build --target core --parallel
 
       - name: Upload core library
         uses: actions/upload-artifact@v4
@@ -54,4 +50,3 @@ jobs:
           name: melonds-core-arm32
           path: |
             build/**/*.lib
-            build/**/*.a
