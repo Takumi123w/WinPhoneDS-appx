@@ -147,6 +147,21 @@ namespace winphoneds
                 currentRomKey = GetRomKey(source.Name);
                 ApplyKeypadVisibility(LoadKeypadVisibility(currentRomKey));
                 ApplyFrameskip(LoadFrameskip(currentRomKey));
+                var romIcon = await NdsIconHelper.ExtractIconAsync(copy);
+                if (navigatingAway)
+                {
+                    mel_shutdown();
+                    return;
+                }
+                if (romIcon != null)
+                {
+                    RomIconImage.Source = romIcon;
+                    RomIconBorder.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    RomIconBorder.Visibility = Visibility.Collapsed;
+                }
                 StartAudio();
                 StatusText.Text = source.Name;
                 running = true;

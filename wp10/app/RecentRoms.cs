@@ -1,15 +1,40 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using Windows.Storage;
 using Windows.Storage.AccessCache;
+using Windows.UI.Xaml;
+using Windows.UI.Xaml.Media;
 
 namespace winphoneds
 {
-    public sealed class RecentRom
+    public sealed class RecentRom : INotifyPropertyChanged
     {
+        private ImageSource _icon;
+
         public string Token { get; set; }
         public string Name { get; set; }
         public string Path { get; set; }
+
+        public ImageSource Icon
+        {
+            get { return _icon; }
+            set
+            {
+                if (_icon != value)
+                {
+                    _icon = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Icon)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IconVisibility)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FallbackVisibility)));
+                }
+            }
+        }
+
+        public Visibility IconVisibility => _icon != null ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility FallbackVisibility => _icon == null ? Visibility.Visible : Visibility.Collapsed;
+
+        public event PropertyChangedEventHandler PropertyChanged;
     }
 
     /// <summary>

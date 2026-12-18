@@ -80,10 +80,31 @@ namespace winphoneds
 
         private void Refresh()
         {
+            var items = RecentRoms.Load();
             RecentList.ItemsSource = null;
-            RecentList.ItemsSource = RecentRoms.Load();
+            RecentList.ItemsSource = items;
             EmptyText.Visibility = RecentList.Items.Count == 0
                 ? Visibility.Visible : Visibility.Collapsed;
+            LoadIconsAsync(items);
+        }
+
+        private async void LoadIconsAsync(System.Collections.Generic.IReadOnlyList<RecentRom> items)
+        {
+            foreach (var rom in items)
+            {
+                try
+                {
+                    StorageFile file = await StorageApplicationPermissions.FutureAccessList.GetFileAsync(rom.Token);
+                    if (file == null) continue;
+                    var icon = await NdsIconHelper.ExtractIconAsync(file);
+                    if (icon != null)
+                        rom.Icon = icon;
+                }
+                catch (Exception)
+                {
+                    // Keep the fallback glyph if the ROM cannot be read right now.
+                }
+            }
         }
 
         private async void OpenRomButton_Click(object sender, RoutedEventArgs e)
