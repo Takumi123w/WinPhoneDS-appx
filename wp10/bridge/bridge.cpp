@@ -16,6 +16,35 @@ using namespace melonDS;
 namespace
 {
 unsigned long long g_frames = 0;
+
+// Logs how many pixels of the current front buffer are white, black or other colours,
+// to tell a blank/white emulator output apart from a display problem.
+void LogPixelStats(unsigned long long frame)
+{
+    if (!g_nds) return;
+    int front = g_nds->GPU.FrontBuffer;
+    for (int screen = 0; screen < 2; screen++)
+    {
+        auto& fb = g_nds->GPU.Framebuffer[front][screen];
+        if (!fb)
+        {
+            Platform::Log(Platform::Warn, "frame %llu screen %d: framebuffer is null", frame, screen);
+            continue;
+        }
+        unsigned white = 0, black = 0, other = 0;
+        u32 sample = 0;
+        for (int i = 0; i < 256 * 192; i++)
+        {
+            u32 px = fb[i];
+            if (i == 0) sample = px;
+            if (px == 0xFFFFFFFF) white++;
+            else if ((px & 0x00FFFFFF) == 0) black++;
+            else other++;
+        }
+        Platform::Log(Platform::Info, "frame %llu screen %d: white=%u black=%u other=%u first=%08X front=%d",
+            frame, screen, white, black, other, sample, front);
+    }
+}
 }
 
 namespace
@@ -89,7 +118,10 @@ __declspec(dllexport) void mel_run_frame()
     g_nds->RunFrame();
     ++g_frames;
     if (g_frames == 1 || g_frames % 600 == 0)
+    {
         Platform::Log(Platform::Info, "frame %llu done", g_frames);
+        LogPixelStats(g_frames);
+    }
 }
 
 // Copies both screens: dst must hold 256*384 u32 pixels (top screen first, then bottom).
