@@ -5,13 +5,13 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   IgnorableNamespaces="uap mp">
   <Identity
-    Name="LumiaBuilder.HEREMaps"
-    Publisher="CN=LumiaBuilder"
+    Name="melonDS.WP10"
+    Publisher="CN=melonDS"
     Version="1.0.0.0" />
-  <mp:PhoneIdentity PhoneProductId="b2c3d4e5-f6a7-4890-bcde-2345678901bc" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
+  <mp:PhoneIdentity PhoneProductId="f81d5d7a-45c2-47e9-90cf-af4d46952fff" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
   <Properties>
-    <DisplayName>HERE Maps</DisplayName>
-    <PublisherDisplayName>LumiaBuilder</PublisherDisplayName>
+    <DisplayName>melonDS</DisplayName>
+    <PublisherDisplayName>melonDS</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Dependencies>
@@ -25,10 +25,10 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="LumiaApp.App">
       <uap:VisualElements
-        DisplayName="HERE Maps"
+        DisplayName="melonDS"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png"
-        Description="HERE Maps and Drive+ for Windows 10 Mobile"
+        Description="melonDS Nintendo DS emulator for Windows 10 Mobile"
         BackgroundColor="transparent">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
         <uap:SplashScreen Image="Assets\SplashScreen.png" />

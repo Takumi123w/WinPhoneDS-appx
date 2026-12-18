@@ -92,32 +92,51 @@ jobs:
             $g.Dispose(); $bmp.Dispose()
           }
 
-      - name: Generate self-signed test certificate
+      - name: Set unique package version for in-place updates
         shell: pwsh
         run: |
-          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=LumiaBuilder" -KeyUsage DigitalSignature -FriendlyName "LumiaBuilderTest" -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
-          $pwd = ConvertTo-SecureString -String "lumia123" -Force -AsPlainText
-          Export-PfxCertificate -Cert $cert -FilePath "wp10/app/LumiaBuilder_TempKey.pfx" -Password $pwd
-          Export-Certificate -Cert $cert -FilePath "wp10/app/LumiaBuilder_TempKey.cer"
+          $manifestPath = "wp10/app/Package.appxmanifest"
+          [xml]$manifest = Get-Content $manifestPath
+          $runNumber = [int]"${{ github.run_number }}"
+          $runAttempt = [int]"${{ github.run_attempt }}"
+          if ($runNumber -gt 65535) { throw "github.run_number ($runNumber) exceeds UWP uint16 limit (65535)" }
+          $newVersion = "1.0.$runNumber.$runAttempt"
+          $manifest.Package.Identity.Version = $newVersion
+          $manifest.Save((Resolve-Path $manifestPath))
+          Add-Content -Path $env:GITHUB_ENV -Value "APPX_VERSION=$newVersion"
+          Write-Host "Updated Package.appxmanifest Version to $newVersion"
+
+      - name: Prepare signing certificate
+        shell: pwsh
+        run: |
+          $pfxPath = "wp10/app/melonDS_SigningKey.pfx"
+          $cerPath = "wp10/app/melonDS_SigningKey.cer"
+          if (-not (Test-Path $pfxPath)) { throw "Missing $pfxPath" }
+          if (-not (Test-Path $cerPath)) { throw "Missing $cerPath" }
+          $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path $pfxPath), "lumia123")
+          Write-Host "Using repository signing certificate (Thumbprint: $($cert.Thumbprint), Subject: $($cert.Subject), Expires: $($cert.NotAfter))"
 
       - name: Restore NuGet packages
         run: msbuild wp10/app/LumiaApp.csproj /t:Restore /p:Configuration=Release /p:Platform=ARM
 
       - name: Build ARM .appx package
-        run: >
-          msbuild wp10/app/LumiaApp.csproj
-          /p:Configuration=Release
-          /p:Platform=ARM
-          /p:AppxBundle=Never
-          /p:UapAppxPackageBuildMode=SideloadOnly
-          /p:PackageCertificateKeyFile=LumiaBuilder_TempKey.pfx
-          /p:PackageCertificatePassword=lumia123
+        shell: pwsh
+        run: |
+          msbuild wp10/app/LumiaApp.csproj `
+            /p:Configuration=Release `
+            /p:Platform=ARM `
+            /p:AppxBundle=Never `
+            /p:AppxAutoIncrementPackageRevision=False `
+            /p:UapAppxPackageBuildMode=SideloadOnly `
+            /p:PackageCertificateKeyFile=melonDS_SigningKey.pfx `
+            /p:PackageCertificatePassword=lumia123
 
       - name: Verify melonds_bridge.dll is at the package root
         shell: pwsh
         run: |
           $pkg = Get-ChildItem -Path wp10/app/AppPackages -Recurse -Filter *.appx | Where-Object { $_.Name -notlike "*Dependencies*" } | Select-Object -First 1
           if (-not $pkg) { throw "No .appx produced" }
+          Write-Host "Built package: $($pkg.Name) (version $env:APPX_VERSION)"
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
           $names = $zip.Entries | ForEach-Object { $_.FullName }
@@ -133,4 +152,4 @@ jobs:
           path: |
             wp10/app/AppPackages/**/*.appx
             wp10/app/AppPackages/**/*.cer
-            wp10/app/LumiaBuilder_TempKey.cer
+            wp10/app/melonDS_SigningKey.cer
