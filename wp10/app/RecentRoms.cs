@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Windows.Storage;
 using Windows.Storage.AccessCache;
 
-namespace LumiaApp
+namespace winphoneds
 {
     public sealed class RecentRom
     {

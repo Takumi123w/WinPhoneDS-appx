@@ -1,4 +1,4 @@
-name: Build WP10 melonDS app (ARM32 appx)
+name: Build WP10 WinPhoneDS app (ARM32 appx)
 
 on:
   workflow_dispatch:
@@ -71,11 +71,12 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Generate exact-size Metro tile PNGs
+      - name: Generate exact-size Metro tile PNGs from winphoneds.png
         shell: powershell
         run: |
           Add-Type -AssemblyName System.Drawing
           New-Item -ItemType Directory -Force -Path "wp10\app\Assets" | Out-Null
+          $src = [System.Drawing.Image]::FromFile((Resolve-Path "winphoneds.png"))
           $assets = @{
             "wp10\app\Assets\StoreLogo.png" = @(50, 50)
             "wp10\app\Assets\Square44x44Logo.png" = @(44, 44)
@@ -84,13 +85,25 @@ jobs:
             "wp10\app\Assets\SplashScreen.png" = @(620, 300)
           }
           foreach ($k in $assets.Keys) {
-            $bmp = New-Object System.Drawing.Bitmap($assets[$k][0], $assets[$k][1])
+            $tw = $assets[$k][0]
+            $th = $assets[$k][1]
+            $bmp = New-Object System.Drawing.Bitmap($tw, $th)
             $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+            $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
             if ($k -like "*SplashScreen*") { $g.Clear([System.Drawing.Color]::Black) }
-            else { $g.Clear([System.Drawing.Color]::FromArgb(255, 0, 120, 215)) }
+            else { $g.Clear([System.Drawing.Color]::Transparent) }
+            $scale = [Math]::Min($tw / $src.Width, $th / $src.Height)
+            $nw = [int][Math]::Round($src.Width * $scale)
+            $nh = [int][Math]::Round($src.Height * $scale)
+            $x = [int](($tw - $nw) / 2)
+            $y = [int](($th - $nh) / 2)
+            $g.DrawImage($src, $x, $y, $nw, $nh)
             $bmp.Save($k, [System.Drawing.Imaging.ImageFormat]::Png)
             $g.Dispose(); $bmp.Dispose()
           }
+          $src.Dispose()
 
       - name: Set unique package version for in-place updates
         shell: pwsh
@@ -117,12 +130,12 @@ jobs:
           Write-Host "Using repository signing certificate (Thumbprint: $($cert.Thumbprint), Subject: $($cert.Subject), Expires: $($cert.NotAfter))"
 
       - name: Restore NuGet packages
-        run: msbuild wp10/app/LumiaApp.csproj /t:Restore /p:Configuration=Release /p:Platform=ARM
+        run: msbuild wp10/app/winphoneds.csproj /t:Restore /p:Configuration=Release /p:Platform=ARM
 
       - name: Build ARM .appx package
         shell: pwsh
         run: |
-          msbuild wp10/app/LumiaApp.csproj `
+          msbuild wp10/app/winphoneds.csproj `
             /p:Configuration=Release `
             /p:Platform=ARM `
             /p:AppxBundle=Never `
@@ -148,7 +161,7 @@ jobs:
       - name: Upload .appx artifact
         uses: actions/upload-artifact@v4
         with:
-          name: melonds-wp10-arm-appx
+          name: winphoneds-wp10-arm-appx
           path: |
             wp10/app/AppPackages/**/*.appx
             wp10/app/AppPackages/**/*.cer

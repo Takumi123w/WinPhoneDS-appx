@@ -5,7 +5,7 @@ using Windows.Storage;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 
-namespace LumiaApp
+namespace winphoneds
 {
     sealed partial class App : Application
     {

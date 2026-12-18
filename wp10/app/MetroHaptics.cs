@@ -7,7 +7,7 @@ using Windows.System.Display;
 using Windows.UI.Notifications;
 using Windows.UI.Xaml;
 
-namespace LumiaApp
+namespace winphoneds
 {
     /// <summary>
     /// Foreground haptics + Background-safe Toast & ExtendedExecution helper

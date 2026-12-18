@@ -6,7 +6,7 @@ using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
 
-namespace LumiaApp
+namespace winphoneds
 {
     public sealed partial class StartPage : Page
     {

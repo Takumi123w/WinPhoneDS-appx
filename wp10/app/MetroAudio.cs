@@ -6,7 +6,7 @@ using Windows.UI.Core;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media;
 
-namespace LumiaApp
+namespace winphoneds
 {
     /// <summary>
     /// Procedural 16-bit PCM WAV synthesizer + offline SpeechSynthesizer voice guidance
