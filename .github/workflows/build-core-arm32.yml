@@ -18,6 +18,10 @@ jobs:
         shell: bash
         run: git submodule update --init --depth 1 melonDS-android-lib
 
+      - name: Apply Windows ARM32 patch to melonDS core
+        shell: bash
+        run: git -C melonDS-android-lib apply --verbose "$GITHUB_WORKSPACE/patches/core-windows-arm32.patch"
+
       - name: Install Ninja
         shell: pwsh
         run: choco install ninja -y --no-progress
