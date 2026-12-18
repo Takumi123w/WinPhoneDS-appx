@@ -26,118 +26,134 @@
 
         <!-- Border, not Button: Button handles/captures pointer events internally
              and can cancel our press immediately. Border gives us clean press/release. -->
-        <Border Grid.Row="2" Background="#222222" Padding="4,6">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
+        <Border Grid.Row="2" Background="#222222" Padding="8,6">
+            <StackPanel Orientation="Vertical">
+                <!-- Top control row: L left, SEL + STA center, R right -->
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
 
-                <!-- D-pad -->
-                <Grid Grid.Column="0" Width="138" Height="138" Margin="8,0">
-                    <Border Tag="6" Width="44" Height="44" Background="#CC333333"
-                            BorderBrush="#00ABA9" BorderThickness="1"
-                            HorizontalAlignment="Center" VerticalAlignment="Top"
-                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
-                            PointerCanceled="Key_PointerReleased">
-                        <TextBlock Text="▲" Foreground="White" FontSize="16"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <Border Tag="7" Width="44" Height="44" Background="#CC333333"
-                            BorderBrush="#00ABA9" BorderThickness="1"
-                            HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
-                            PointerCanceled="Key_PointerReleased">
-                        <TextBlock Text="▼" Foreground="White" FontSize="16"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <Border Tag="5" Width="44" Height="44" Background="#CC333333"
+                    <Border Grid.Column="0" Tag="9" Width="64" Height="38" Background="#CC333333"
                             BorderBrush="#00ABA9" BorderThickness="1"
                             HorizontalAlignment="Left" VerticalAlignment="Center"
                             PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
                             PointerCanceled="Key_PointerReleased">
-                        <TextBlock Text="◀" Foreground="White" FontSize="16"
+                        <TextBlock Text="L" Foreground="White" FontSize="15"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <Border Tag="4" Width="44" Height="44" Background="#CC333333"
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Border Tag="2" Width="56" Height="38" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1" Margin="4,0"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="SEL" Foreground="White" FontSize="12"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="3" Width="56" Height="38" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1" Margin="4,0"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="STA" Foreground="White" FontSize="12"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </StackPanel>
+
+                    <Border Grid.Column="2" Tag="8" Width="64" Height="38" Background="#CC333333"
                             BorderBrush="#00ABA9" BorderThickness="1"
                             HorizontalAlignment="Right" VerticalAlignment="Center"
                             PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
                             PointerCanceled="Key_PointerReleased">
-                        <TextBlock Text="▶" Foreground="White" FontSize="16"
+                        <TextBlock Text="R" Foreground="White" FontSize="15"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                 </Grid>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center"
-                            VerticalAlignment="Center">
-                    <Border Tag="9" Width="44" Height="44" Background="#CC333333"
-                            BorderBrush="#00ABA9" BorderThickness="1" Margin="2,0"
-                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
-                            PointerCanceled="Key_PointerReleased">
-                        <TextBlock Text="L" Foreground="White" FontSize="16"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <Border Tag="2" Width="52" Height="44" Background="#CC333333"
-                            BorderBrush="#00ABA9" BorderThickness="1" Margin="2,0"
-                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
-                            PointerCanceled="Key_PointerReleased">
-                        <TextBlock Text="SEL" Foreground="White" FontSize="12"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <Border Tag="3" Width="52" Height="44" Background="#CC333333"
-                            BorderBrush="#00ABA9" BorderThickness="1" Margin="2,0"
-                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
-                            PointerCanceled="Key_PointerReleased">
-                        <TextBlock Text="STA" Foreground="White" FontSize="12"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <Border Tag="8" Width="44" Height="44" Background="#CC333333"
-                            BorderBrush="#00ABA9" BorderThickness="1" Margin="2,0"
-                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
-                            PointerCanceled="Key_PointerReleased">
-                        <TextBlock Text="R" Foreground="White" FontSize="16"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                </StackPanel>
+                <!-- Bottom control row: D-pad left, A/B/X/Y diamond right -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
 
-                <!-- Face buttons: X top, Y left, A right, B bottom -->
-                <Grid Grid.Column="2" Width="138" Height="138" Margin="8,0">
-                    <Border Tag="10" Width="44" Height="44" Background="#CC333333"
-                            BorderBrush="#00ABA9" BorderThickness="1"
-                            HorizontalAlignment="Center" VerticalAlignment="Top"
-                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
-                            PointerCanceled="Key_PointerReleased">
-                        <TextBlock Text="X" Foreground="White" FontSize="16"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <Border Tag="1" Width="44" Height="44" Background="#CC333333"
-                            BorderBrush="#00ABA9" BorderThickness="1"
-                            HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
-                            PointerCanceled="Key_PointerReleased">
-                        <TextBlock Text="B" Foreground="White" FontSize="16"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <Border Tag="11" Width="44" Height="44" Background="#CC333333"
-                            BorderBrush="#00ABA9" BorderThickness="1"
-                            HorizontalAlignment="Left" VerticalAlignment="Center"
-                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
-                            PointerCanceled="Key_PointerReleased">
-                        <TextBlock Text="Y" Foreground="White" FontSize="16"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <Border Tag="0" Width="44" Height="44" Background="#CC333333"
-                            BorderBrush="#00ABA9" BorderThickness="1"
-                            HorizontalAlignment="Right" VerticalAlignment="Center"
-                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
-                            PointerCanceled="Key_PointerReleased">
-                        <TextBlock Text="A" Foreground="White" FontSize="16"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                    <!-- D-pad -->
+                    <Grid Grid.Column="0" Width="138" Height="138" Margin="4,0">
+                        <Border Tag="6" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1"
+                                HorizontalAlignment="Center" VerticalAlignment="Top"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="▲" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="7" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1"
+                                HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="▼" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="5" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1"
+                                HorizontalAlignment="Left" VerticalAlignment="Center"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="◀" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="4" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="▶" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+
+                    <!-- Face buttons: X top, Y left, A right, B bottom -->
+                    <Grid Grid.Column="2" Width="138" Height="138" Margin="4,0">
+                        <Border Tag="10" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1"
+                                HorizontalAlignment="Center" VerticalAlignment="Top"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="X" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="1" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1"
+                                HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="B" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="11" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1"
+                                HorizontalAlignment="Left" VerticalAlignment="Center"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="Y" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="0" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="A" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
                 </Grid>
-            </Grid>
+            </StackPanel>
         </Border>
     </Grid>
 </Page>
