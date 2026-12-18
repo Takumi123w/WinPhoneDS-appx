@@ -65,6 +65,8 @@ namespace LumiaApp
         private volatile bool audioActive;
         private bool running;
         private bool navigatingAway;
+        private string currentRomKey;
+        private const string RomKeypadPrefix = "rom_keypad_";
 
         public MainPage()
         {
@@ -117,6 +119,8 @@ namespace LumiaApp
                 }
 
                 ReleaseAllInput();
+                currentRomKey = GetRomKey(source.Name);
+                ApplyKeypadVisibility(LoadKeypadVisibility(currentRomKey));
                 StartAudio();
                 StatusText.Text = source.Name;
                 running = true;
@@ -355,18 +359,41 @@ namespace LumiaApp
             catch (Exception) { }
         }
 
-        private void ToggleKeypadButton_Click(object sender, RoutedEventArgs e)
+        // ---- Per-ROM settings ----
+
+        private static string GetRomKey(string fileName)
         {
-            if (KeypadPanel.Visibility == Visibility.Visible)
-            {
-                KeypadPanel.Visibility = Visibility.Collapsed;
-                ToggleKeypadButton.Content = "Show pad";
-            }
-            else
-            {
-                KeypadPanel.Visibility = Visibility.Visible;
-                ToggleKeypadButton.Content = "Hide pad";
-            }
+            string key = Path.GetFileNameWithoutExtension(fileName ?? "");
+            if (key.Length > 200) key = key.Substring(0, 200);
+            return key;
+        }
+
+        private static bool LoadKeypadVisibility(string romKey)
+        {
+            if (string.IsNullOrEmpty(romKey)) return true;
+            object val;
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(RomKeypadPrefix + romKey, out val) && val is bool)
+                return (bool)val;
+            return true;
+        }
+
+        private static void SaveKeypadVisibility(string romKey, bool visible)
+        {
+            if (string.IsNullOrEmpty(romKey)) return;
+            ApplicationData.Current.LocalSettings.Values[RomKeypadPrefix + romKey] = visible;
+        }
+
+        private void ApplyKeypadVisibility(bool visible)
+        {
+            KeypadPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            KeypadToggleItem.IsChecked = visible;
+        }
+
+        private void KeypadToggleItem_Click(object sender, RoutedEventArgs e)
+        {
+            bool visible = KeypadToggleItem.IsChecked;
+            ApplyKeypadVisibility(visible);
+            SaveKeypadVisibility(currentRomKey, visible);
         }
 
         private void GamesButton_Click(object sender, RoutedEventArgs e)

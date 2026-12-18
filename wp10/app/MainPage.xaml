@@ -20,8 +20,18 @@
                 <TextBlock x:Name="StatusText" Text="No game loaded" Foreground="#FFFFFF"
                            VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
-            <Button x:Name="ToggleKeypadButton" Grid.Column="1" Content="Hide pad"
-                    Click="ToggleKeypadButton_Click" Margin="8,0,0,0"/>
+            <Button x:Name="RomSettingsButton" Grid.Column="1"
+                    FontFamily="Segoe MDL2 Assets" Content="&#xE713;"
+                    FontSize="16" Padding="10,6" Margin="8,0,0,0">
+                <Button.Flyout>
+                    <MenuFlyout>
+                        <ToggleMenuFlyoutItem x:Name="KeypadToggleItem"
+                                              Text="Show keypad"
+                                              IsChecked="True"
+                                              Click="KeypadToggleItem_Click"/>
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
         </Grid>
 
         <!-- Hidden audio output element driven by MediaStreamSource from mel_read_audio. -->
