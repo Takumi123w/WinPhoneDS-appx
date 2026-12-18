@@ -1,7 +1,7 @@
 // Compatibility shims so the melonDS core (written for GCC/Clang) builds with MSVC cl.exe
 // for ARM32 (Windows Phone 10). Force-included via the CL environment variable.
 #pragma once
-#if defined(_MSC_VER) && !defined(__clang__) && !defined(__GNUC__)
+#if defined(_MSC_VER) && defined(__cplusplus) && !defined(__clang__) && !defined(__GNUC__)
 #include <intrin.h>
 #include <cstdlib>
 
