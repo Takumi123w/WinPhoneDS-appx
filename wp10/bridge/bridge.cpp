@@ -15,6 +15,7 @@ using namespace melonDS;
 
 namespace
 {
+std::unique_ptr<NDS> g_nds;
 unsigned long long g_frames = 0;
 
 // Logs how many pixels of the current front buffer are white, black or other colours,
@@ -47,10 +48,6 @@ void LogPixelStats(unsigned long long frame)
 }
 }
 
-namespace
-{
-std::unique_ptr<NDS> g_nds;
-}
 
 extern "C"
 {
