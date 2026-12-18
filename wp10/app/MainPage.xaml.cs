@@ -4,21 +4,19 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
-using Windows.Storage.Pickers;
+using Windows.Storage.AccessCache;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Imaging;
+using Windows.UI.Xaml.Navigation;
 
 namespace LumiaApp
 {
     public sealed partial class MainPage : Page
     {
         // Native bridge (melonds_bridge.dll) built from wp10/bridge.
-        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
-        private static extern void mel_set_data_dir([MarshalAs(UnmanagedType.LPStr)] string dir);
-
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
         private static extern void mel_set_save_name([MarshalAs(UnmanagedType.LPStr)] string name);
 
@@ -47,61 +45,68 @@ namespace LumiaApp
         private readonly uint[] frame = new uint[ScreenWidth * ScreenHeight];
         private readonly WriteableBitmap bitmap = new WriteableBitmap(ScreenWidth, ScreenHeight);
         private bool running;
+        private bool navigatingAway;
 
         public MainPage()
         {
             this.InitializeComponent();
             Screen.Source = bitmap;
             this.Unloaded += MainPage_Unloaded;
-            try
-            {
-                mel_set_data_dir(ApplicationData.Current.LocalFolder.Path);
-                StatusText.Text = "Ready. Open a .nds ROM.";
-            }
-            catch (Exception ex)
-            {
-                // Shown on screen instead of crashing, so the failure is visible.
-                StatusText.Text = "Native bridge failed: " + ex.GetType().Name + " " + ex.Message;
-            }
+            if (!string.IsNullOrEmpty(App.NativeInitError))
+                StatusText.Text = "Native bridge failed: " + App.NativeInitError;
         }
 
-        private async void OpenRomButton_Click(object sender, RoutedEventArgs e)
+        // The start page passes a FutureAccessList token so the ROM stays
+        // accessible even after the app has been closed and reopened.
+        protected override async void OnNavigatedTo(NavigationEventArgs e)
         {
-            var picker = new FileOpenPicker();
-            picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
-            picker.FileTypeFilter.Add(".nds");
+            base.OnNavigatedTo(e);
+            string token = e.Parameter as string;
+            if (string.IsNullOrEmpty(token)) return;
 
-            StorageFile file = await picker.PickSingleFileAsync();
-            if (file == null) return;
-
-            // Copy into app storage so the native side can open it by path.
-            StorageFile copy = await file.CopyAsync(
-                ApplicationData.Current.LocalFolder, "game.nds", NameCollisionOption.ReplaceExisting);
-
-            StopEmulation();
-            int result;
+            StatusText.Text = "Loading ROM...";
             try
             {
-                mel_set_save_name(Path.GetFileNameWithoutExtension(file.Name));
-                result = mel_boot_rom(copy.Path);
+                StorageFile source =
+                    await StorageApplicationPermissions.FutureAccessList.GetFileAsync(token);
+                if (source == null)
+                {
+                    RecentRoms.Remove(token);
+                    StatusText.Text = "ROM is no longer available. Choose it again from Games.";
+                    return;
+                }
+
+                // Copy into app storage so the native side can open it by path.
+                StorageFile copy = await source.CopyAsync(
+                    ApplicationData.Current.LocalFolder, "game.nds", NameCollisionOption.ReplaceExisting);
+
+                // The user may have navigated back while the awaits were running.
+                if (navigatingAway) return;
+
+                StopEmulation();
+                mel_set_save_name(Path.GetFileNameWithoutExtension(source.Name));
+                int result = mel_boot_rom(copy.Path);
+                if (result != 0)
+                {
+                    StatusText.Text = "Failed to load ROM (code " + result + ")";
+                    return;
+                }
+                if (navigatingAway)
+                {
+                    mel_shutdown();
+                    return;
+                }
+
+                ReleaseAllInput();
+                StatusText.Text = source.Name;
+                running = true;
+                CompositionTarget.Rendering += OnRendering;
             }
             catch (Exception ex)
             {
+                RecentRoms.Remove(token);
                 StatusText.Text = "Boot failed: " + ex.GetType().Name + " " + ex.Message;
-                return;
             }
-            if (result != 0)
-            {
-                StatusText.Text = "Failed to load ROM (code " + result + ")";
-                return;
-            }
-
-            // Make sure no control is stuck down from a previous game.
-            ReleaseAllInput();
-
-            StatusText.Text = file.Name;
-            running = true;
-            CompositionTarget.Rendering += OnRendering;
         }
 
         private void OnRendering(object sender, object e)
@@ -188,7 +193,6 @@ namespace LumiaApp
             try
             {
                 mel_set_key(key, pressed);
-                // Visible confirmation that the key event reached the bridge.
                 StatusText.Text = "Key " + key + (pressed == 1 ? " down" : " up");
             }
             catch (Exception) { }
@@ -237,6 +241,14 @@ namespace LumiaApp
             catch (Exception) { }
         }
 
+        private void GamesButton_Click(object sender, RoutedEventArgs e)
+        {
+            navigatingAway = true;
+            StopEmulation();
+            Frame.BackStack.Clear();
+            Frame.Navigate(typeof(StartPage));
+        }
+
         private void CopyLogButton_Click(object sender, RoutedEventArgs e)
         {
             string path = Path.Combine(ApplicationData.Current.LocalFolder.Path, "native.log");
@@ -254,7 +266,10 @@ namespace LumiaApp
 
         private void MainPage_Unloaded(object sender, RoutedEventArgs e)
         {
-            StopEmulation();
+            navigatingAway = true;
+            // Always detach, even if a pending OnNavigatedTo hadn't set running yet.
+            running = false;
+            CompositionTarget.Rendering -= OnRendering;
             mel_shutdown();
         }
     }

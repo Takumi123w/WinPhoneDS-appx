@@ -10,7 +10,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <StackPanel Orientation="Horizontal" Grid.Row="0" Margin="8">
-            <Button x:Name="OpenRomButton" Content="Open ROM" Click="OpenRomButton_Click"/>
+            <Button x:Name="GamesButton" Content="Games" Click="GamesButton_Click"/>
             <Button x:Name="CopyLogButton" Content="Copy emulator log" Click="CopyLogButton_Click" Margin="8,0,0,0"/>
             <TextBlock x:Name="StatusText" Text="No game loaded" Foreground="#FFFFFF"
                        VerticalAlignment="Center" Margin="12,0,0,0"/>
