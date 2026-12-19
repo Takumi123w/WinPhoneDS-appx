@@ -104,10 +104,11 @@ jobs:
           [xml]$manifest = Get-Content $manifestPath
           $runNumber = [int]"${{ github.run_number }}"
           $runAttempt = [int]"${{ github.run_attempt }}"
-          if ($runNumber -gt 65535) { throw "github.run_number ($runNumber) exceeds UWP uint16 limit (65535)" }
           # JIT builds must out-rank the normal workflow's run numbers so the
           # package can be installed over an already-installed normal appx.
           $jitVersion = 10000 + $runNumber
+          # The limit applies to the value actually written (jitVersion), not the raw run number.
+          if ($jitVersion -gt 65535) { throw "JIT version component ($jitVersion) exceeds UWP uint16 limit (65535); github.run_number is $runNumber" }
           $newVersion = "1.0.$jitVersion.$runAttempt"
           $manifest.Package.Identity.Version = $newVersion
           $manifest.Save((Resolve-Path $manifestPath))
