@@ -89,7 +89,7 @@ void* AllocateCodeMem()
         printf("UWP JIT: CreateFileMappingFromApp failed (%lu), falling back to interpreter\n", GetLastError());
         return nullptr;
     }
-    void* ptr = MapViewOfFileFromApp(mapping, FILE_MAP_ALL_ACCESS | FILE_MAP_EXECUTE, 0, 0, CodeMemorySliceSize);
+    void* ptr = MapViewOfFileFromApp(mapping, FILE_MAP_ALL_ACCESS | FILE_MAP_EXECUTE, 0, CodeMemorySliceSize);
     if (!ptr)
     {
         printf("UWP JIT: MapViewOfFileFromApp failed (%lu), falling back to interpreter\n", GetLastError());

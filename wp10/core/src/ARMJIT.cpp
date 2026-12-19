@@ -44,16 +44,20 @@
 #include "Wifi.h"
 #include "NDSCart.h"
 #include "Platform.h"
+#if defined(__x86_64__)
 #include "ARMJIT_x64/ARMJIT_Offsets.h"
+#endif
 
 namespace melonDS
 {
 using Platform::Log;
 using Platform::LogLevel;
 
+#if defined(__x86_64__)
 static_assert(offsetof(ARM, CPSR) == ARM_CPSR_offset, "");
 static_assert(offsetof(ARM, Cycles) == ARM_Cycles_offset, "");
 static_assert(offsetof(ARM, StopExecution) == ARM_StopExecution_offset, "");
+#endif
 
 
 #define JIT_DEBUGPRINT(msg, ...)
@@ -565,24 +569,25 @@ void ARMJIT::CompileBlock(ARM* cpu) noexcept
         map.erase(existingBlockIt);
     }
 
-    FetchedInstr instrs[MaxBlockSize];
+    constexpr int MaxBlockSizeCap = 32;
+    FetchedInstr instrs[MaxBlockSizeCap];
     int i = 0;
     u32 r15 = cpu->R[15];
 
-    u32 addressRanges[MaxBlockSize];
-    u32 addressMasks[MaxBlockSize];
+    u32 addressRanges[MaxBlockSizeCap];
+    u32 addressMasks[MaxBlockSizeCap];
     memset(addressMasks, 0, MaxBlockSize * sizeof(u32));
     u32 numAddressRanges = 0;
 
     u32 numLiterals = 0;
-    u32 literalLoadAddrs[MaxBlockSize];
+    u32 literalLoadAddrs[MaxBlockSizeCap];
     // they are going to be hashed
-    u32 literalValues[MaxBlockSize];
-    u32 instrValues[MaxBlockSize];
+    u32 literalValues[MaxBlockSizeCap];
+    u32 instrValues[MaxBlockSizeCap];
     // due to instruction merging i might not reflect the amount of actual instructions
     u32 numInstrs = 0;
 
-    u32 writeAddrs[MaxBlockSize];
+    u32 writeAddrs[MaxBlockSizeCap];
     u32 numWriteAddrs = 0, writeAddrsTranslated = 0;
 
     cpu->FillPipeline();

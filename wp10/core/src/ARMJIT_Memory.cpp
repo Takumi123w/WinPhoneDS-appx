@@ -100,6 +100,10 @@
     #elif defined(__OpenBSD__)
         #define CONTEXT_PC sc_elr
     #endif
+#elif defined(_M_ARM) || defined(__arm__)
+    #if defined(_WIN32)
+        #define CONTEXT_PC Pc
+    #endif
 #endif
 
 namespace melonDS
@@ -163,8 +167,8 @@ void __libnx_exception_handler(ThreadExceptionDump* ctx)
 static LPVOID ExceptionHandlerHandle = nullptr;
 static HMODULE KernelBaseDll = nullptr;
 
-using VirtualAlloc2Type = PVOID WINAPI (*)(HANDLE Process, PVOID BaseAddress, SIZE_T Size, ULONG AllocationType, ULONG PageProtection, MEM_EXTENDED_PARAMETER* ExtendedParameters, ULONG ParameterCount);
-using MapViewOfFile3Type = PVOID WINAPI (*)(HANDLE FileMapping, HANDLE Process, PVOID BaseAddress, ULONG64 Offset, SIZE_T ViewSize, ULONG AllocationType, ULONG PageProtection, MEM_EXTENDED_PARAMETER* ExtendedParameters, ULONG ParameterCount);
+using VirtualAlloc2Type = PVOID (WINAPI *)(HANDLE Process, PVOID BaseAddress, SIZE_T Size, ULONG AllocationType, ULONG PageProtection, MEM_EXTENDED_PARAMETER* ExtendedParameters, ULONG ParameterCount);
+using MapViewOfFile3Type = PVOID (WINAPI *)(HANDLE FileMapping, HANDLE Process, PVOID BaseAddress, ULONG64 Offset, SIZE_T ViewSize, ULONG AllocationType, ULONG PageProtection, MEM_EXTENDED_PARAMETER* ExtendedParameters, ULONG ParameterCount);
 
 static VirtualAlloc2Type virtualAlloc2Ptr;
 static MapViewOfFile3Type mapViewOfFile3Ptr;
@@ -887,7 +891,7 @@ ARMJIT_Memory::ARMJIT_Memory(melonDS::NDS& nds) : NDS(nds)
         VirtualFree(MemoryBase, MemoryTotalSize, MEM_RELEASE|MEM_PRESERVE_PLACEHOLDER);
         mapViewOfFile3Ptr(MemoryFile, nullptr, MemoryBase, 0, MemoryTotalSize, MEM_REPLACE_PLACEHOLDER, PAGE_READWRITE, nullptr, 0);
 
-        VirtmemPlaceholders.push_back({reinterpret_cast<uintptr_t>(MemoryBase)+MemoryTotalSize, AddrSpaceSize*2});
+        VirtmemPlaceholders.push_back({reinterpret_cast<uintptr_t>(MemoryBase)+MemoryTotalSize, static_cast<size_t>(AddrSpaceSize*2)});
     }
     else
     {
