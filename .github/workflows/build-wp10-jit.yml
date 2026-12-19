@@ -16,14 +16,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Fetch melonDS core submodule
-        shell: bash
-        run: git submodule update --init --depth 1 melonDS-android-lib
-
-      - name: Apply Windows ARM32 patch to melonDS core
-        shell: bash
-        run: git -C melonDS-android-lib apply --verbose "$GITHUB_WORKSPACE/patches/core-windows-arm32.patch"
-
       - name: Fetch dirent.h
         shell: pwsh
         run: |
@@ -52,7 +44,7 @@ jobs:
           cmake -S wp10/bridge -B build-bridge -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
-          -DMELON_CORE_DIR="$env:GITHUB_WORKSPACE/melonDS-android-lib"
+          -DMELON_CORE_DIR="$env:GITHUB_WORKSPACE/wp10/core"
           -DDIRENT_INCLUDE_DIRS="$env:GITHUB_WORKSPACE/dirent" -DENABLE_JIT=ON
 
       - name: Build native bridge
@@ -113,7 +105,10 @@ jobs:
           $runNumber = [int]"${{ github.run_number }}"
           $runAttempt = [int]"${{ github.run_attempt }}"
           if ($runNumber -gt 65535) { throw "github.run_number ($runNumber) exceeds UWP uint16 limit (65535)" }
-          $newVersion = "1.0.$runNumber.$runAttempt"
+          # JIT builds must out-rank the normal workflow's run numbers so the
+          # package can be installed over an already-installed normal appx.
+          $jitVersion = 10000 + $runNumber
+          $newVersion = "1.0.$jitVersion.$runAttempt"
           $manifest.Package.Identity.Version = $newVersion
           $manifest.Save((Resolve-Path $manifestPath))
           Add-Content -Path $env:GITHUB_ENV -Value "APPX_VERSION=$newVersion"

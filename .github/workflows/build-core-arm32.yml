@@ -14,14 +14,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Fetch melonDS core submodule
-        shell: bash
-        run: git submodule update --init --depth 1 melonDS-android-lib
-
-      - name: Apply Windows ARM32 patch to melonDS core
-        shell: bash
-        run: git -C melonDS-android-lib apply --verbose "$GITHUB_WORKSPACE/patches/core-windows-arm32.patch"
-
       - name: Install Ninja
         shell: pwsh
         run: choco install ninja -y --no-progress
@@ -44,14 +36,15 @@ jobs:
           $h = Join-Path $env:GITHUB_WORKSPACE "patches/msvc_compat.h"
           Add-Content -Path $env:GITHUB_ENV -Value "CL=/FI`"$h`" /Zc:char8_t-"
 
-      - name: Configure (ARM32, interpreter only, no Qt/SDL, no OpenGL)
+      - name: Configure (ARM32, JIT enabled, no Qt/SDL, no OpenGL)
         shell: pwsh
         run: >
-          cmake -S melonDS-android-lib -B build -G Ninja
+          cmake -S wp10/core -B build -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
           -DBUILD_QT_SDL=OFF
-          -DENABLE_JIT=OFF
+          -DENABLE_JIT=ON
+          -DARCHITECTURE=ARM
           -DENABLE_OGLRENDERER=OFF
           -DENABLE_GDBSTUB=OFF
           -DENABLE_LTO_RELEASE=OFF

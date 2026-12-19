@@ -1,0 +1,273 @@
+/*
+    ARM32 call-threaded JIT backend. See ARMJIT_Compiler.h.
+*/
+
+#include "ARMJIT_Compiler.h"
+
+#if defined(JIT_ENABLED) && (defined(_M_ARM) || defined(__arm__))
+
+#include "../ARMInterpreter.h"
+#include "../ARM_InstrInfo.h"
+#include "../NDS.h"
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace melonDS
+{
+
+// Execute one guest instruction using the exact same interpreter handler the
+// normal interpreter uses. R[15], CurInstr, CodeCycles and NextInstr are set up
+// exactly like ARM.cpp's prefetch stage.
+extern "C" void A32_ExecOne(ARM* cpu, const A32Instr* info)
+{
+    cpu->R[15] = info->Addr + (info->Thumb ? 2 : 4);
+    cpu->CurInstr = info->Instr;
+    cpu->CodeCycles = info->CodeCycles;
+    cpu->NextInstr[0] = info->NextInstr;
+
+    if (info->Thumb)
+    {
+        InterpretTHUMB[info->Kind](cpu);
+    }
+    else if (info->Cond == 0xE || cpu->CheckCondition(info->Cond))
+    {
+        InterpretARM[info->Kind](cpu);
+    }
+    else
+    {
+        cpu->AddCycles_C();
+    }
+}
+
+namespace
+{
+u32 g_blocksCompiled = 0;
+u32 g_directOps = 0;
+u32 g_helperOps = 0;
+
+constexpr u32 MOVW(u32 reg, u32 imm16)
+{
+    return 0xE3000000 | ((imm16 & 0xF000) << 4) | ((reg & 0xF) << 12) | (imm16 & 0x0FFF);
+}
+constexpr u32 MOVT(u32 reg, u32 imm16)
+{
+    return 0xE3400000 | ((imm16 & 0xF000) << 4) | ((reg & 0xF) << 12) | (imm16 & 0x0FFF);
+}
+constexpr u32 BLX_REG(u32 reg)
+{
+    return 0xE12FFF30 | (reg & 0xF);
+}
+constexpr u32 PUSH_R4R5LR()
+{
+    return 0xE92D4030; // push {r4, r5, lr}
+}
+constexpr u32 POP_R4R5PC()
+{
+    return 0xE8BD4030; // pop {r4, r5, pc}
+}
+constexpr u32 MOV_REG(u32 d, u32 s)
+{
+    return 0xE1A00000 | ((d & 0xF) << 12) | (s & 0xF);
+}
+constexpr u32 LDR_IMM(u32 t, u32 n, u32 off)
+{
+    return 0xE5100000 | ((n & 0xF) << 16) | ((t & 0xF) << 12) | (off & 0xFFF);
+}
+constexpr u32 STR_IMM(u32 t, u32 n, u32 off)
+{
+    return 0xE5000000 | ((n & 0xF) << 16) | ((t & 0xF) << 12) | (off & 0xFFF);
+}
+constexpr u32 ADD_REG(u32 d, u32 n, u32 m)
+{
+    return 0xE0800000 | ((n & 0xF) << 16) | ((d & 0xF) << 12) | (m & 0xF);
+}
+constexpr u32 BLX_R5()
+{
+    return 0xE12FFF35;
+}
+
+// ARM field offsets, derived from the core's generated ARMJIT_Offsets.h
+// (CPSR = 0x64, Cycles = 0xc). R[16] sits immediately before CPSR.
+constexpr u32 ARM_R_OFF = 0x24;
+constexpr u32 ARM_CYCLES_OFF = 0x0C;
+constexpr u32 ARM_CODECYCLES_OFF = 0x18;
+
+void Emit32(u8*& ptr, u32 word)
+{
+    std::memcpy(ptr, &word, 4);
+    ptr += 4;
+}
+void EmitLoadPtr(u8*& ptr, u32 reg, u32 addr)
+{
+    Emit32(ptr, MOVW(reg, addr & 0xFFFF));
+    Emit32(ptr, MOVT(reg, addr >> 16));
+}
+
+// cpu->Cycles += cpu->CodeCycles (r4 holds the ARM pointer).
+void EmitAddCycles(u8*& ptr)
+{
+    Emit32(ptr, LDR_IMM(1, 4, ARM_CODECYCLES_OFF));
+    Emit32(ptr, LDR_IMM(2, 4, ARM_CYCLES_OFF));
+    Emit32(ptr, ADD_REG(2, 2, 1));
+    Emit32(ptr, STR_IMM(2, 4, ARM_CYCLES_OFF));
+}
+
+// cpu->R[15] = pc, so a following helper sees the right prefetch state.
+void EmitSetPC(u8*& ptr, u32 pc)
+{
+    EmitLoadPtr(ptr, 2, pc);
+    Emit32(ptr, STR_IMM(2, 4, ARM_R_OFF + 15 * 4));
+}
+
+// Emit an ARM data-processing instruction with operands in guest RAM directly.
+// ARM guest instructions use the same encoding as host ARM instructions, so the
+// opcode/immediate/shift fields can be reused; only Rn/Rd/Rm are rebound to host
+// registers r0/r1. Instructions that touch flags, PC, or register-specified
+// shifts are left to the interpreter helper.
+bool TryEmitDirectDP(u8*& ptr, u32 instr, u32 addr)
+{
+    if ((instr & 0x0E000000) != 0) return false;      // not data-processing
+    if (instr & 0x10) return false;                   // register-specified shift
+    if (((instr >> 28) & 0xF) != 0xE) return false;   // only unconditional
+    if ((instr >> 20) & 1) return false;              // S bit -> flags unsupported
+
+    u32 opcode = (instr >> 21) & 0xF;
+    if (opcode >= 8 && opcode <= 11) return false;    // TST/TEQ/CMP/CMN always set flags
+
+    u32 rn = (instr >> 16) & 0xF;
+    u32 rd = (instr >> 12) & 0xF;
+    if (rn == 15 || rd == 15) return false;           // PC operands need JumpTo
+    bool immediate = (instr & 0x02000000) != 0;
+    u32 rm = instr & 0xF;
+    if (!immediate && rm == 15) return false;
+
+    Emit32(ptr, LDR_IMM(0, 4, ARM_R_OFF + rn * 4));   // r0 = guest Rn
+    u32 op2 = instr & 0x00000FFF;
+    if (!immediate)
+    {
+        Emit32(ptr, LDR_IMM(1, 4, ARM_R_OFF + rm * 4)); // r1 = guest Rm
+        op2 = (op2 & ~0xF) | 1;                          // rebind Rm to host r1
+    }
+
+    // cond=AL, keep opcode/S and the whole operand2 encoding, Rn=Rd=host r0.
+    Emit32(ptr, 0xE0000000 | (instr & 0x03F00000) | op2);
+    Emit32(ptr, STR_IMM(0, 4, ARM_R_OFF + rd * 4));
+    EmitAddCycles(ptr);
+    EmitSetPC(ptr, addr + 4);
+    return true;
+}
+}
+
+Compiler::Compiler(melonDS::NDS& nds) : NDS(nds)
+{
+    CodeMemBase = ARMJIT_Global::AllocateCodeMem();
+    if (CodeMemBase)
+    {
+        CodeWritePtr = static_cast<u8*>(CodeMemBase);
+        CodeEnd = CodeWritePtr + ARMJIT_Global::CodeMemorySliceSize;
+    }
+    else
+    {
+        CodeWritePtr = nullptr;
+        CodeEnd = nullptr;
+        printf("ARMJIT A32: no executable code memory; JIT disabled\n");
+    }
+}
+
+Compiler::~Compiler()
+{
+    if (CodeMemBase)
+        ARMJIT_Global::FreeCodeMem(CodeMemBase);
+}
+
+void Compiler::Reset()
+{
+    CodeWritePtr = static_cast<u8*>(CodeMemBase);
+    Infos.clear();
+}
+
+JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[], int instrsCount, bool hasMemInstr)
+{
+    (void)cpu;
+    (void)hasMemInstr;
+    if (!CodeWritePtr || instrsCount <= 0)
+        return nullptr;
+
+    // Worst case per guest instruction: a helper call (mov + two movt/movw +
+    // blx) or the longest direct sequence (MOV + cycles + PC). Reserve generously.
+    const size_t needed = static_cast<size_t>(instrsCount) * 10 * 4 + 32;
+    if (static_cast<size_t>(CodeEnd - CodeWritePtr) < needed)
+        return nullptr;
+
+    u8* code = CodeWritePtr;
+    JitBlockEntry entry = reinterpret_cast<JitBlockEntry>(code);
+    // r4 = cpu, r5 = A32_ExecOne; blx clobbers lr, so save it for the block.
+    Emit32(code, PUSH_R4R5LR());
+    EmitLoadPtr(code, 4, reinterpret_cast<u32>(cpu));
+    EmitLoadPtr(code, 5, reinterpret_cast<u32>(&A32_ExecOne));
+    // Reserve up front: pointers to Infos elements are baked into generated code.
+    Infos.reserve(Infos.size() + static_cast<size_t>(instrsCount));
+    size_t infoBase = Infos.size();
+
+    for (int i = 0; i < instrsCount; i++)
+    {
+        A32Instr info;
+        info.Instr = instrs[i].Instr;
+        info.Addr = instrs[i].Addr;
+        info.CodeCycles = instrs[i].CodeCycles;
+        info.Kind = instrs[i].Info.Kind;
+        info.NextInstr = (i + 1 < instrsCount) ? instrs[i + 1].Instr : instrs[i].Instr;
+        info.Thumb = thumb ? 1 : 0;
+        info.Cond = static_cast<u8>(instrs[i].Cond());
+        Infos.push_back(info);
+
+        const u32 instr = info.Instr;
+        bool directNop = !thumb && info.Cond == 0xE && info.Kind == ARMInstrInfo::ak_Nop;
+        bool directDP = !thumb && TryEmitDirectDP(code, instr, info.Addr);
+
+        if (directDP)
+        {
+            ++g_directOps; // emitted by TryEmitDirectDP
+        }
+        else if (directNop)
+        {
+            ++g_directOps;
+            EmitAddCycles(code);
+            EmitSetPC(code, info.Addr + 4);
+        }
+        else
+        {
+            ++g_helperOps;
+            Emit32(code, MOV_REG(0, 4)); // r0 = cpu
+            EmitLoadPtr(code, 1, reinterpret_cast<u32>(&Infos[infoBase + i]));
+            Emit32(code, BLX_R5());
+        }
+    }
+    Emit32(code, POP_R4R5PC());
+    CodeWritePtr = code;
+    ++g_blocksCompiled;
+    if (g_blocksCompiled == 1 || g_blocksCompiled % 100 == 0)
+        Platform::Log(Platform::Info, "A32 JIT: %u blocks, %u direct ops, %u helper ops",
+            g_blocksCompiled, g_directOps, g_helperOps);
+    return entry;
+}
+
+// ARM_Dispatch / ARM_Ret / ARM_RestoreContext are declared in ARMJIT.h and
+// implemented in assembly by the x64/A64 backends. For the call-threaded A32
+// backend the block returns normally, so dispatch is a plain call.
+extern "C" void ARM_Dispatch(melonDS::ARM* cpu, JitBlockEntry entry)
+{
+    (void)cpu;
+    entry();
+}
+
+// Referenced by ARMJIT_Memory's VEH fault handler. UWP disables fast memory and
+// never installs that handler, so this should never be reached.
+extern "C" void ARM_RestoreContext(u64* registers)
+{
+    (void)registers;
+    std::abort();
+}
+
+}

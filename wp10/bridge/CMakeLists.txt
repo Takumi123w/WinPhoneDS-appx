@@ -10,20 +10,16 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 # Path to the melonDS core source (passed by CI).
 set(MELON_CORE_DIR "" CACHE PATH "melonDS core source directory")
 
-# Same core configuration as the core-only ARM32 build.
+# WP10M always builds with the ARM32 JIT backend. There is no interpreter-only build.
 set(BUILD_QT_SDL OFF CACHE BOOL "" FORCE)
-# JIT is opt-in: the normal appx keeps the safe interpreter build. The separate
-# build-wp10-jit workflow passes -DENABLE_JIT=ON to compile the A32 backend.
-set(ENABLE_JIT OFF CACHE BOOL "")
+set(ENABLE_JIT ON CACHE BOOL "" FORCE)
 set(ENABLE_OGLRENDERER OFF CACHE BOOL "" FORCE)
 set(ENABLE_GDBSTUB OFF CACHE BOOL "" FORCE)
 set(ENABLE_LTO_RELEASE OFF CACHE BOOL "" FORCE)
 
 # MSVC ARM32's arch detection is unreliable in a cross build; pin it so the
-# A32 backend sources are compiled when JIT is requested.
-if (ENABLE_JIT)
-    set(ARCHITECTURE ARM CACHE STRING "" FORCE)
-endif()
+# A32 backend sources are compiled.
+set(ARCHITECTURE ARM CACHE STRING "" FORCE)
 
 add_subdirectory(${MELON_CORE_DIR} core)
 

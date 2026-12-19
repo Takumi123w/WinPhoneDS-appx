@@ -55,8 +55,9 @@ AudioInterpolation SanitizeInterpolation(int interp)
 // Standard mapping: 0=A 1=B 2=Select 3=Start 4=Right 5=Left 6=Up 7=Down 8=R 9=L.
 u32 g_keyMask = 0xFFF;
 
-// Experimental ARM32 JIT. The interpreter remains the default; the app can opt in.
-bool g_jitEnabled = false;
+// WP10M always requests JIT at boot. If the OS refuses executable memory, the
+// probe in mel_boot_rom falls back to the interpreter for safety.
+bool g_jitEnabled = true;
 
 // Logs how many pixels of the current front buffer are white, black or other colours,
 // to tell a blank/white emulator output apart from a display problem.
@@ -183,14 +184,27 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
         .OutputSampleRate = static_cast<double>(g_audioSampleRate),
     };
 #ifdef JIT_ENABLED
-    Platform::Log(Platform::Info, "boot: this DLL includes the A32 JIT backend");
-    if (!g_jitEnabled)
-        args.JIT = std::nullopt; // interpreter selected at runtime
+    // Always use JIT, but verify the AppContainer granted an executable mapping.
+    // If it didn't, fall back to the interpreter rather than crashing on a
+    // null code pointer.
+    void* probe = ARMJIT_Global::AllocateCodeMem();
+    if (probe)
+    {
+        ARMJIT_Global::FreeCodeMem(probe);
+        g_jitEnabled = true;
+        Platform::Log(Platform::Info, "boot: JIT enabled (A32 backend)");
+    }
+    else
+    {
+        g_jitEnabled = false;
+        args.JIT = std::nullopt;
+        Platform::Log(Platform::Error, "boot: JIT unavailable (no executable memory); using interpreter");
+    }
 #else
-    Platform::Log(Platform::Info, "boot: this DLL is INTERPRETER-ONLY (no JIT backend compiled in)");
+    g_jitEnabled = false;
     args.JIT = std::nullopt;
+    Platform::Log(Platform::Error, "boot: this DLL has no JIT backend compiled in");
 #endif
-    Platform::Log(Platform::Info, "boot: JIT %s", g_jitEnabled ? "enabled" : "disabled (interpreter)");
     auto nds = std::make_unique<NDS>(std::move(args), nullptr);
     nds->GPU.SetRenderer3D(std::make_unique<SoftRenderer>());
     {
@@ -272,30 +286,6 @@ __declspec(dllexport) void mel_shutdown()
     std::lock_guard<std::mutex> lock(g_audioMutex);
     if (g_nds) Platform::Log(Platform::Info, "shutdown after %llu frames", g_frames);
     g_nds.reset();
-}
-
-// Experimental: opt into the ARM32 JIT for the next ROM boot. Only has an effect
-// in the JIT build; the normal appx is compiled with the interpreter only.
-__declspec(dllexport) void mel_set_jit(int enabled)
-{
-    g_jitEnabled = enabled != 0;
-#ifdef JIT_ENABLED
-    if (g_jitEnabled)
-    {
-        // Verify the AppContainer actually granted an executable mapping before
-        // allowing the emulator to compile blocks.
-        void* probe = ARMJIT_Global::AllocateCodeMem();
-        if (!probe)
-        {
-            Platform::Log(Platform::Error, "JIT unavailable: cannot allocate executable code memory");
-            g_jitEnabled = false;
-        }
-        else
-        {
-            ARMJIT_Global::FreeCodeMem(probe);
-        }
-    }
-#endif
 }
 
 // Configure output sample rate (22050, 32768, 44100, 48000) and SPU interpolation (0..4).
