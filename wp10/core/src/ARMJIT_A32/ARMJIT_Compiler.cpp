@@ -3,6 +3,7 @@
 */
 
 #include "ARMJIT_Compiler.h"
+#include "Platform.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -26,6 +27,14 @@ namespace melonDS
 // exactly like ARM.cpp's prefetch stage.
 extern "C" void A32_ExecOne(ARM* cpu, const A32Instr* info)
 {
+    // TRACE (temporary): log the first instructions the JIT helper runs.
+    static u32 traceCount = 0;
+    if (traceCount < 300)
+    {
+        traceCount++;
+        Platform::Log(Platform::Info, "A32 trace #%u: addr=%08X instr=%08X thumb=%u kind=%u cond=%u",
+            traceCount, info->Addr, info->Instr, (unsigned)info->Thumb, (unsigned)info->Kind, (unsigned)info->Cond);
+    }
     cpu->R[15] = info->Addr + (info->Thumb ? 2 : 4);
     cpu->CurInstr = info->Instr;
     cpu->CodeCycles = info->CodeCycles;
