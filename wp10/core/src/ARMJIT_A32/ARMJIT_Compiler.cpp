@@ -3,7 +3,7 @@
 */
 
 #include "ARMJIT_Compiler.h"
-#include "Platform.h"
+#include "../Platform.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -27,10 +27,7 @@ namespace melonDS
 // exactly like ARM.cpp's prefetch stage.
 extern "C" void A32_ExecOne(ARM* cpu, const A32Instr* info)
 {
-    // TRACE: log every instruction the JIT helper runs.
-    Platform::Log(Platform::Info, "A32 trace: addr=%08X instr=%08X thumb=%u kind=%u cond=%u",
-        info->Addr, info->Instr, (unsigned)info->Thumb, (unsigned)info->Kind, (unsigned)info->Cond);
-    // TRACE (temporary): log the first instructions the JIT helper runs.
+    // Temporary diagnostics: log the first instructions the JIT helper runs.
     static u32 traceCount = 0;
     if (traceCount < 300)
     {
@@ -38,7 +35,9 @@ extern "C" void A32_ExecOne(ARM* cpu, const A32Instr* info)
         Platform::Log(Platform::Info, "A32 trace #%u: addr=%08X instr=%08X thumb=%u kind=%u cond=%u",
             traceCount, info->Addr, info->Instr, (unsigned)info->Thumb, (unsigned)info->Kind, (unsigned)info->Cond);
     }
-    cpu->R[15] = info->Addr + (info->Thumb ? 2 : 4);
+    // While an instruction runs, R[15] is its address + 8 (ARM) or + 4 (Thumb), the
+    // value ARMv5::Execute and ARMv4::Execute leave in R[15] after their prefetch.
+    cpu->R[15] = info->Addr + (info->Thumb ? 4 : 8);
     cpu->CurInstr = info->Instr;
     cpu->CodeCycles = info->CodeCycles;
     cpu->NextInstr[0] = info->NextInstr;
@@ -50,6 +49,11 @@ extern "C" void A32_ExecOne(ARM* cpu, const A32Instr* info)
     else if (info->Cond == 0xE || cpu->CheckCondition(info->Cond))
     {
         InterpretARM[info->Kind](cpu);
+    }
+    else if (cpu->Num == 0 && (info->Instr & 0xFE000000) == 0xFA000000)
+    {
+        // ARMv5-only BLX immediate (cond field 0xF), handled the same way as ARMv5::Execute.
+        ARMInterpreter::A_BLX_IMM(cpu);
     }
     else
     {
@@ -75,13 +79,14 @@ constexpr u32 BLX_REG(u32 reg)
 {
     return 0xE12FFF30 | (reg & 0xF);
 }
-constexpr u32 PUSH_R4R5LR()
+// Four registers keep sp 8-byte aligned at every helper call, as the ABI requires.
+constexpr u32 PUSH_R4R5R6LR()
 {
-    return 0xE92D4030; // push {r4, r5, lr}
+    return 0xE92D4070; // push {r4, r5, r6, lr}
 }
-constexpr u32 POP_R4R5PC()
+constexpr u32 POP_R4R5R6PC()
 {
-    return 0xE8BD8030; // pop {r4, r5, pc}
+    return 0xE8BD8070; // pop {r4, r5, r6, pc}
 }
 constexpr u32 MOV_REG(u32 d, u32 s)
 {
@@ -108,6 +113,10 @@ constexpr u32 BLX_R5()
 constexpr u32 ARM_R_OFF = static_cast<u32>(offsetof(ARM, R));
 constexpr u32 ARM_CYCLES_OFF = static_cast<u32>(offsetof(ARM, Cycles));
 constexpr u32 ARM_CODECYCLES_OFF = static_cast<u32>(offsetof(ARM, CodeCycles));
+
+// Direct ops emit ALU work without going through the interpreter. They stay off until
+// they are verified on a device (see TryEmitDirectDP).
+constexpr bool kEnableDirectOps = false;
 
 void Emit32(u8*& ptr, u32 word)
 {
@@ -149,6 +158,7 @@ bool TryEmitDirectDP(u8*& ptr, u32 instr, u32 addr)
     if ((instr >> 20) & 1) return false;              // S bit -> flags unsupported
 
     u32 opcode = (instr >> 21) & 0xF;
+    if (opcode >= 5 && opcode <= 7) return false;     // ADC/SBC/RSC read the carry flag, which is not synced
     if (opcode >= 8 && opcode <= 11) return false;    // TST/TEQ/CMP/CMN always set flags
 
     u32 rn = (instr >> 16) & 0xF;
@@ -157,6 +167,7 @@ bool TryEmitDirectDP(u8*& ptr, u32 instr, u32 addr)
     bool immediate = (instr & 0x02000000) != 0;
     u32 rm = instr & 0xF;
     if (!immediate && rm == 15) return false;
+    if (!immediate && ((instr >> 4) & 0xFF) == 0x06) return false; // RRX reads the carry flag
 
     Emit32(ptr, LDR_IMM(0, 4, ARM_R_OFF + rn * 4));   // r0 = guest Rn
     u32 op2 = instr & 0x00000FFF;
@@ -170,7 +181,7 @@ bool TryEmitDirectDP(u8*& ptr, u32 instr, u32 addr)
     Emit32(ptr, 0xE0000000 | (instr & 0x03F00000) | op2);
     Emit32(ptr, STR_IMM(0, 4, ARM_R_OFF + rd * 4));
     EmitAddCycles(ptr);
-    EmitSetPC(ptr, addr + 4);
+    EmitSetPC(ptr, addr + 8);
     return true;
 }
 }
@@ -231,7 +242,7 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
     // offset inside the executable view.
     JitBlockEntry entry = reinterpret_cast<JitBlockEntry>(static_cast<u8*>(CodeMemBase) + (code - CodeWriteBase));
     // r4 = cpu, r5 = A32_ExecOne; blx clobbers lr, so save it for the block.
-    Emit32(code, PUSH_R4R5LR());
+    Emit32(code, PUSH_R4R5R6LR());
     EmitLoadPtr(code, 4, reinterpret_cast<u32>(cpu));
     EmitLoadPtr(code, 5, reinterpret_cast<u32>(&A32_ExecOne));
     // std::deque keeps element addresses stable across pushes, so pointers
@@ -250,8 +261,8 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
         A32Instr* infoPtr = &Infos.back();
 
         const u32 instr = info.Instr;
-        bool directNop = !thumb && info.Cond == 0xE && info.Kind == ARMInstrInfo::ak_Nop;
-        bool directDP = !thumb && TryEmitDirectDP(code, instr, info.Addr);
+        bool directNop = kEnableDirectOps && !thumb && info.Cond == 0xE && info.Kind == ARMInstrInfo::ak_Nop;
+        bool directDP = kEnableDirectOps && !thumb && TryEmitDirectDP(code, instr, info.Addr);
 
         if (directDP)
         {
@@ -261,7 +272,7 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
         {
             ++g_directOps;
             EmitAddCycles(code);
-            EmitSetPC(code, info.Addr + 4);
+            EmitSetPC(code, info.Addr + 8);
         }
         else
         {
@@ -271,7 +282,7 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
             Emit32(code, BLX_R5());
         }
     }
-    Emit32(code, POP_R4R5PC());
+    Emit32(code, POP_R4R5R6PC());
     CodeWritePtr = code;
     // The CPU fetches instructions through its instruction cache, which does not see
     // writes made through the data side. Flush the block so the new code is executed.

@@ -30,13 +30,13 @@ namespace WinPhoneDS.Jit
             cb.Emit32(Movt(reg, addr >> 16));
         }
 
-        // Emits: push {r4,r5,lr}; r4 = cpu; r5 = helper; then one helper call per guest
-        // instruction (r0 = cpu, r1 = info, blx r5); then pop {r4,r5,pc}.
+        // Emits: push {r4,r5,r6,lr}; r4 = cpu; r5 = helper; then one helper call per guest
+        // instruction (r0 = cpu, r1 = info, blx r5); then pop {r4,r5,r6,pc}.
         // infoAddrs are the unmanaged addresses of each instruction's info record.
         public static byte[] EmitBlock(uint cpuAddr, uint helperAddr, uint[] infoAddrs)
         {
             var cb = new CodeBuffer();
-            cb.Emit32(Arm32Encoding.PushR4R5Lr);
+            cb.Emit32(Arm32Encoding.PushR4R5R6Lr);
             LoadPtr(cb, 4, cpuAddr);
             LoadPtr(cb, 5, helperAddr);
             for (int i = 0; i < infoAddrs.Length; i++)
@@ -45,7 +45,7 @@ namespace WinPhoneDS.Jit
                 LoadPtr(cb, 1, infoAddrs[i]);          // r1 = info
                 cb.Emit32(Arm32Encoding.BlxR5);
             }
-            cb.Emit32(Arm32Encoding.PopR4R5Pc);
+            cb.Emit32(Arm32Encoding.PopR4R5R6Pc);
             return cb.ToArray();
         }
     }

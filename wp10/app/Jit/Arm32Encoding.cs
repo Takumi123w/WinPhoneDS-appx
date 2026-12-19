@@ -4,10 +4,10 @@ namespace WinPhoneDS.Jit
 {
     internal static class Arm32Encoding
     {
-        // push {r4, r5, lr}
-        public const uint PushR4R5Lr = 0xE92D4030;
-        // pop {r4, r5, pc}
-        public const uint PopR4R5Pc = 0xE8BD8030;
+        // push {r4, r5, r6, lr}. Four registers keep sp 8-byte aligned at every helper call.
+        public const uint PushR4R5R6Lr = 0xE92D4070;
+        // pop {r4, r5, r6, pc}
+        public const uint PopR4R5R6Pc = 0xE8BD8070;
         // blx r5
         public const uint BlxR5 = 0xE12FFF35;
 
