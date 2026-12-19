@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- RetroAchievements -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:label="DSVita"
+        android:allowBackup="true"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.DSVita">
+        <activity
+            android:name=".DSVitaActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:screenOrientation="sensorLandscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Direct rom launch: adb / file managers opening a .nds file. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="file" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.nds" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

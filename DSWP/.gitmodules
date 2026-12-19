@@ -1,0 +1,27 @@
+[submodule "vitaGL"]
+	path = vitaGL/vitaGL_src
+	url = https://github.com/Grarak/vitaGL.git
+[submodule "kubridge"]
+	path = kubridge
+	url = https://github.com/bythos14/kubridge.git
+[submodule "vixl"]
+	path = vixl/vixl_src
+	url = https://github.com/Grarak/vixl.git
+[submodule "soundtouch"]
+	path = soundtouch
+	url = https://codeberg.org/soundtouch/soundtouch.git
+[submodule "imgui"]
+	path = imgui
+	url = https://github.com/ocornut/imgui.git
+[submodule "vita-gprof"]
+	path = vita-gprof
+	url = https://github.com/Grarak/vita-gprof.git
+[submodule "math-neon"]
+	path = math-neon
+	url = https://github.com/Rinnegatamante/math-neon.git
+[submodule "rcheevos/rcheevos_src"]
+	path = rcheevos/rcheevos_src
+	url = https://github.com/RetroAchievements/rcheevos.git
+[submodule "vita-udcd-uvc"]
+	path = vita-udcd-uvc
+	url = https://github.com/Grarak/vita-udcd-uvc.git

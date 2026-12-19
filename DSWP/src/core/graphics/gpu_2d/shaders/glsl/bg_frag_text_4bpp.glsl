@@ -1,0 +1,66 @@
+vec4 drawText(int x, int y) {
+    int dispCnt = getDispCnt();
+    int bgCnt = getBgCnt();
+    int screenAddr = (((dispCnt >> 27) & 0x7) * 64 + ((bgCnt >> 8) & 0x1F) * 2) * 1024;
+    int charAddr = (((dispCnt >> 24) & 0x7) * 64 + ((bgCnt >> 2) & 0xF) * 16) * 1024;
+
+    int of = bgOfs[(y * 4 + bgNum) >> 2][(y * 4 + bgNum) & 3];
+    x += of & 0xFFFF;
+    x &= 0x1FF;
+    y += of >> 16;
+    y &= 0x1FF;
+
+    // 512 Width
+    if (x > 255 && (bgCnt & (1 << 14)) != 0) {
+        screenAddr += 0x800;
+    }
+
+    // 512 Height
+    if (y > 255 && (bgCnt & (1 << 15)) != 0) {
+        screenAddr += (bgCnt & (1 << 14)) != 0 ? 0x1000 : 0x800;
+    }
+
+    int xBlock = x & 0xF8;
+    int xInBlock = x & 7;
+    int yBlock = y & 0xF8;
+    int yInBlock = y & 7;
+
+    screenAddr += yBlock << 3;
+    screenAddr += xBlock >> 2;
+    int screenEntry = readBg16Aligned(screenAddr);
+
+    int isHFlip = (screenEntry >> 10) & 1;
+    int isVFlip = (screenEntry >> 11) & 1;
+
+    xInBlock = abs(isHFlip * 7 - xInBlock);
+    yInBlock = abs(isVFlip * 7 - yInBlock);
+
+    charAddr += ((screenEntry & 0x3FF) << 5) + (yInBlock << 2);
+    charAddr += xInBlock >> 1;
+
+    int palAddr = readBg8(charAddr);
+    palAddr >>= 4 * (xInBlock & 1);
+    palAddr &= 0xF;
+    if (palAddr == 0) {
+        discard;
+    }
+    palAddr *= 2;
+    palAddr += (screenEntry & 0xF000) >> 7;
+
+    int color = readPal16Aligned(palAddr);
+    return vec4(normRgb5(color), 1.0);
+}
+
+bool bgMain() {
+    int winEnabled = int(texture(winTex, screenPosF).x);
+    if ((winEnabled & (1 << bgNum)) == 0) {
+        discard;
+    }
+
+    int x = int(screenPos.x);
+    int y = int(screenPos.y);
+
+    color = drawText(x, y);
+    setPrio();
+    return true;
+}

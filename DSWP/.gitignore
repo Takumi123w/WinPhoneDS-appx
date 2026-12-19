@@ -1,0 +1,7 @@
+/target
+/tools/trace-decode/target
+/.idea
+/.vscode
+.DS_Store
+.env
+/android/app/src/main/jniLibs/
