@@ -90,10 +90,25 @@ void* AllocateCodeMem()
         Platform::Log(Platform::Error, "UWP JIT: CreateFileMappingFromApp failed (%lu, slice %u KB), falling back to interpreter", GetLastError(), (unsigned)(CodeMemorySliceSize/1024));
         return nullptr;
     }
-    void* ptr = MapViewOfFileFromApp(mapping, FILE_MAP_READ | FILE_MAP_WRITE | FILE_MAP_EXECUTE, 0, CodeMemorySliceSize);
+    // Try the documented view-access combinations in order and log every rejection,
+    // so the device log shows which one (if any) this OS accepts.
+    static const DWORD viewAccess[] = {
+        FILE_MAP_WRITE | FILE_MAP_EXECUTE,
+        FILE_MAP_READ | FILE_MAP_WRITE | FILE_MAP_EXECUTE,
+        FILE_MAP_EXECUTE,
+    };
+    void* ptr = nullptr;
+    for (DWORD access : viewAccess)
+    {
+        ptr = MapViewOfFileFromApp(mapping, access, 0, CodeMemorySliceSize);
+        if (ptr)
+            break;
+        DWORD err = GetLastError();
+        Platform::Log(Platform::Error, "UWP JIT: MapViewOfFileFromApp(access 0x%lx) failed (%lu)", (unsigned long)access, (unsigned long)err);
+    }
     if (!ptr)
     {
-        Platform::Log(Platform::Error, "UWP JIT: MapViewOfFileFromApp failed (%lu), falling back to interpreter", GetLastError());
+        Platform::Log(Platform::Error, "UWP JIT: no view access mode accepted, falling back to interpreter");
         CloseHandle(mapping);
         return nullptr;
     }
