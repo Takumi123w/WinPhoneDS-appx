@@ -90,7 +90,7 @@ void* AllocateCodeMem()
         Platform::Log(Platform::Error, "UWP JIT: CreateFileMappingFromApp failed (%lu, slice %u KB), falling back to interpreter", GetLastError(), (unsigned)(CodeMemorySliceSize/1024));
         return nullptr;
     }
-    void* ptr = MapViewOfFileFromApp(mapping, FILE_MAP_ALL_ACCESS | FILE_MAP_EXECUTE, 0, CodeMemorySliceSize);
+    void* ptr = MapViewOfFileFromApp(mapping, FILE_MAP_READ | FILE_MAP_WRITE | FILE_MAP_EXECUTE, 0, CodeMemorySliceSize);
     if (!ptr)
     {
         Platform::Log(Platform::Error, "UWP JIT: MapViewOfFileFromApp failed (%lu), falling back to interpreter", GetLastError());
