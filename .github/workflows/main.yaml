@@ -4,9 +4,7 @@ name: melonDS Android Nightly Build
 
 # Controls when the action will run.
 on:
-  # Triggers the workflow on push to any branch
-  push:
-    branches: [ '**' ]
+  # Disabled automatic push trigger: Android builds are not run for this repo (WP10M only).
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
