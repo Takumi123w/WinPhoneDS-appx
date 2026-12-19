@@ -117,17 +117,43 @@ __declspec(dllexport) void mel_set_save_name(const char* name)
 static std::string g_romPath;
 static int BootRomImpl(const char* romPath, bool allowJit);
 
-// SEH helpers: no C++ objects with destructors in these frames.
+// C++ exceptions are caught in *Guarded helpers; hardware faults (access violations
+// and similar) are caught by SEH in the wrappers below. The two are kept in separate
+// functions because MSVC does not allow both in one frame.
+static int BootGuarded(const char* romPath, bool allowJit, int* result)
+{
+    try { *result = BootRomImpl(romPath, allowJit); return 1; }
+    catch (...) { Platform::Log(Platform::Error, "boot: C++ exception"); return 0; }
+}
+
+static bool RunFrameGuarded()
+{
+    try { g_nds->RunFrame(); return true; }
+    catch (...) { Platform::Log(Platform::Error, "frame: C++ exception"); return false; }
+}
+
+// Returns 1 on success, 0 if anything went wrong (the failure is logged).
 static int SehBootRom(const char* romPath, bool allowJit, int* result)
 {
-    __try { *result = BootRomImpl(romPath, allowJit); return 1; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    int ok = 0;
+    __try { ok = BootGuarded(romPath, allowJit, result); }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Platform::Log(Platform::Error, "boot: hardware exception 0x%08lx", (unsigned long)GetExceptionCode());
+        ok = 0;
+    }
+    return ok;
 }
 
 static void SehRunFrame(bool* ok)
 {
-    __try { g_nds->RunFrame(); *ok = true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { *ok = false; }
+    *ok = false;
+    __try { *ok = RunFrameGuarded(); }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Platform::Log(Platform::Error, "frame: hardware exception 0x%08lx", (unsigned long)GetExceptionCode());
+        *ok = false;
+    }
 }
 
 // Boot with the JIT. If the JIT crashes, boot again on the interpreter so the app keeps running.
