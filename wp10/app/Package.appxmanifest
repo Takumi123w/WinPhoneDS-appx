@@ -37,6 +37,10 @@
   </Applications>
   <Capabilities>
     <Capability Name="internetClient" />
+    <!-- Required for JIT: permits VirtualProtectFromApp/CreateFileMappingFromApp
+         with executable protection. Sideloaded apps can declare this without
+         Store approval; the bridge detects failure and falls back to interpreter. -->
+    <Capability Name="codeGeneration" />
     <DeviceCapability Name="location" />
   </Capabilities>
 </Package>

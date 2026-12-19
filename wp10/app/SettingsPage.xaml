@@ -166,6 +166,20 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
+
+                <TextBlock Text="PERFORMANCE" FontSize="13" FontWeight="SemiBold"
+                           Foreground="#00ABA9" Margin="2,0,0,6"/>
+                <Border Background="#1A1A1A" BorderBrush="#2D2D2D" BorderThickness="1"
+                        CornerRadius="10" Padding="14,12" Margin="0,0,0,16">
+                    <StackPanel>
+                        <ToggleSwitch x:Name="JitSwitch"
+                                      Header="Enable JIT (experimental)"
+                                      OnContent="On" OffContent="Off"
+                                      Toggled="JitSwitch_Toggled"/>
+                        <TextBlock Text="Takes effect when a ROM is opened next. Only available in JIT builds; falls back to the interpreter otherwise."
+                                   FontSize="12" Foreground="#AAAAAA" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
     </Grid>

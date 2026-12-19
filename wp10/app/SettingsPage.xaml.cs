@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using Windows.Storage;
 using Windows.UI;
 using Windows.UI.Xaml;
@@ -10,6 +11,10 @@ namespace winphoneds
 {
     public sealed partial class SettingsPage : Page
     {
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void mel_set_jit(int enabled);
+
+        private const string AppJitEnabledKey = "app_jit_enabled";
         private const string AppShowKeypadDefaultKey = "app_show_keypad_default";
         private const string AppAudioEnabledKey = "app_audio_enabled";
         private const string AppAudioModeKey = "app_audio_mode";
@@ -38,6 +43,9 @@ namespace winphoneds
         {
             base.OnNavigatedTo(e);
             isLoading = true;
+            bool jit = GetBoolSetting(AppJitEnabledKey, false);
+            JitSwitch.IsOn = jit;
+            ApplyJit(jit);
             DefaultKeypadSwitch.IsOn = GetBoolSetting(AppShowKeypadDefaultKey, true);
             AudioEnabledSwitch.IsOn = GetBoolSetting(AppAudioEnabledKey, true);
             ApplyAudioModeUI(GetStringSetting(AppAudioModeKey, AudioModeMss));
@@ -107,6 +115,20 @@ namespace winphoneds
         {
             border.Background = active ? AccentBrush : InactiveBrush;
             button.Foreground = active ? BlackBrush : WhiteBrush;
+        }
+
+        private static void ApplyJit(bool enabled)
+        {
+            try { mel_set_jit(enabled ? 1 : 0); }
+            catch (Exception) { } // normal (interpreter-only) builds have no such export
+        }
+
+        private void JitSwitch_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (isLoading) return;
+            bool enabled = JitSwitch.IsOn;
+            ApplicationData.Current.LocalSettings.Values[AppJitEnabledKey] = enabled;
+            ApplyJit(enabled);
         }
 
         private void DefaultKeypadSwitch_Toggled(object sender, RoutedEventArgs e)

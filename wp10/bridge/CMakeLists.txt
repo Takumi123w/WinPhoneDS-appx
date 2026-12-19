@@ -12,16 +12,27 @@ set(MELON_CORE_DIR "" CACHE PATH "melonDS core source directory")
 
 # Same core configuration as the core-only ARM32 build.
 set(BUILD_QT_SDL OFF CACHE BOOL "" FORCE)
-set(ENABLE_JIT OFF CACHE BOOL "" FORCE)
+# JIT is opt-in: the normal appx keeps the safe interpreter build. The separate
+# build-wp10-jit workflow passes -DENABLE_JIT=ON to compile the A32 backend.
+set(ENABLE_JIT OFF CACHE BOOL "")
 set(ENABLE_OGLRENDERER OFF CACHE BOOL "" FORCE)
 set(ENABLE_GDBSTUB OFF CACHE BOOL "" FORCE)
 set(ENABLE_LTO_RELEASE OFF CACHE BOOL "" FORCE)
 
+# MSVC ARM32's arch detection is unreliable in a cross build; pin it so the
+# A32 backend sources are compiled when JIT is requested.
+if (ENABLE_JIT)
+    set(ARCHITECTURE ARM CACHE STRING "" FORCE)
+endif()
+
 add_subdirectory(${MELON_CORE_DIR} core)
+
+# Let the core use UWP-safe executable-memory APIs when JIT is enabled.
+target_compile_definitions(core PRIVATE MELONDS_UWP=1)
 
 add_library(melonds_bridge SHARED bridge.cpp Platform_UWP.cpp)
 target_include_directories(melonds_bridge PRIVATE ${MELON_CORE_DIR}/src)
-target_compile_definitions(melonds_bridge PRIVATE WINAPI_FAMILY=WINAPI_FAMILY_APP NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_definitions(melonds_bridge PRIVATE MELONDS_UWP=1 WINAPI_FAMILY=WINAPI_FAMILY_APP NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(melonds_bridge PRIVATE core WindowsApp.lib)
 # Required so the DLL can be loaded from inside a UWP app package.
 target_link_options(melonds_bridge PRIVATE "/APPCONTAINER")
