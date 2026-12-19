@@ -101,7 +101,9 @@ if (ENABLE_OGLRENDERER)
 endif()
 
 if (ENABLE_JIT)
-    enable_language(ASM)
+    if (NOT ARCHITECTURE STREQUAL ARM)
+        enable_language(ASM)
+    endif()
 
     target_sources(core PRIVATE
         ARM_InstrInfo.cpp

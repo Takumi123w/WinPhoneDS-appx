@@ -192,6 +192,8 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
     {
         ARMJIT_Global::FreeCodeMem(probe);
         g_jitEnabled = true;
+        if (args.JIT)
+            args.JIT->FastMemory = false;
         Platform::Log(Platform::Info, "boot: JIT enabled (A32 backend)");
     }
     else

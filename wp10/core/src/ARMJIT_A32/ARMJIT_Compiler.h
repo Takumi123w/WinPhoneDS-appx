@@ -18,7 +18,7 @@
 #include "../ARMJIT_Global.h"
 #include "../JitBlock.h"
 
-#include <vector>
+#include <deque>
 
 namespace melonDS
 {
@@ -67,7 +67,7 @@ public:
     void* CodeMemBase = nullptr;
     u8* CodeWritePtr = nullptr;
     u8* CodeEnd = nullptr;
-    std::vector<A32Instr> Infos;
+    std::deque<A32Instr> Infos;
 };
 
 }

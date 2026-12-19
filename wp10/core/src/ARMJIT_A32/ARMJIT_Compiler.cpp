@@ -9,6 +9,7 @@
 #include "../ARMInterpreter.h"
 #include "../ARM_InstrInfo.h"
 #include "../NDS.h"
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -64,7 +65,7 @@ constexpr u32 PUSH_R4R5LR()
 }
 constexpr u32 POP_R4R5PC()
 {
-    return 0xE8BD4030; // pop {r4, r5, pc}
+    return 0xE8BD8030; // pop {r4, r5, pc}
 }
 constexpr u32 MOV_REG(u32 d, u32 s)
 {
@@ -72,11 +73,11 @@ constexpr u32 MOV_REG(u32 d, u32 s)
 }
 constexpr u32 LDR_IMM(u32 t, u32 n, u32 off)
 {
-    return 0xE5100000 | ((n & 0xF) << 16) | ((t & 0xF) << 12) | (off & 0xFFF);
+    return 0xE5900000 | ((n & 0xF) << 16) | ((t & 0xF) << 12) | (off & 0xFFF);
 }
 constexpr u32 STR_IMM(u32 t, u32 n, u32 off)
 {
-    return 0xE5000000 | ((n & 0xF) << 16) | ((t & 0xF) << 12) | (off & 0xFFF);
+    return 0xE5800000 | ((n & 0xF) << 16) | ((t & 0xF) << 12) | (off & 0xFFF);
 }
 constexpr u32 ADD_REG(u32 d, u32 n, u32 m)
 {
@@ -87,11 +88,10 @@ constexpr u32 BLX_R5()
     return 0xE12FFF35;
 }
 
-// ARM field offsets, derived from the core's generated ARMJIT_Offsets.h
-// (CPSR = 0x64, Cycles = 0xc). R[16] sits immediately before CPSR.
-constexpr u32 ARM_R_OFF = 0x24;
-constexpr u32 ARM_CYCLES_OFF = 0x0C;
-constexpr u32 ARM_CODECYCLES_OFF = 0x18;
+// Compute ARM field offsets for the current target ABI (32-bit vptr != 64-bit).
+constexpr u32 ARM_R_OFF = static_cast<u32>(offsetof(ARM, R));
+constexpr u32 ARM_CYCLES_OFF = static_cast<u32>(offsetof(ARM, Cycles));
+constexpr u32 ARM_CODECYCLES_OFF = static_cast<u32>(offsetof(ARM, CodeCycles));
 
 void Emit32(u8*& ptr, u32 word)
 {
@@ -206,10 +206,8 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
     Emit32(code, PUSH_R4R5LR());
     EmitLoadPtr(code, 4, reinterpret_cast<u32>(cpu));
     EmitLoadPtr(code, 5, reinterpret_cast<u32>(&A32_ExecOne));
-    // Reserve up front: pointers to Infos elements are baked into generated code.
-    Infos.reserve(Infos.size() + static_cast<size_t>(instrsCount));
-    size_t infoBase = Infos.size();
-
+    // std::deque keeps element addresses stable across pushes, so pointers
+    // baked into compiled blocks stay valid.
     for (int i = 0; i < instrsCount; i++)
     {
         A32Instr info;
@@ -221,6 +219,7 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
         info.Thumb = thumb ? 1 : 0;
         info.Cond = static_cast<u8>(instrs[i].Cond());
         Infos.push_back(info);
+        A32Instr* infoPtr = &Infos.back();
 
         const u32 instr = info.Instr;
         bool directNop = !thumb && info.Cond == 0xE && info.Kind == ARMInstrInfo::ak_Nop;
@@ -240,7 +239,7 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
         {
             ++g_helperOps;
             Emit32(code, MOV_REG(0, 4)); // r0 = cpu
-            EmitLoadPtr(code, 1, reinterpret_cast<u32>(&Infos[infoBase + i]));
+            EmitLoadPtr(code, 1, reinterpret_cast<u32>(infoPtr));
             Emit32(code, BLX_R5());
         }
     }
