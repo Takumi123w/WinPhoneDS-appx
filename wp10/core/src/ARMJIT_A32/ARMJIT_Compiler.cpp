@@ -27,6 +27,9 @@ namespace melonDS
 // exactly like ARM.cpp's prefetch stage.
 extern "C" void A32_ExecOne(ARM* cpu, const A32Instr* info)
 {
+    // TRACE: log every instruction the JIT helper runs.
+    Platform::Log(Platform::Info, "A32 trace: addr=%08X instr=%08X thumb=%u kind=%u cond=%u",
+        info->Addr, info->Instr, (unsigned)info->Thumb, (unsigned)info->Kind, (unsigned)info->Cond);
     // TRACE (temporary): log the first instructions the JIT helper runs.
     static u32 traceCount = 0;
     if (traceCount < 300)
