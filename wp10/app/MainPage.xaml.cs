@@ -187,13 +187,17 @@ namespace winphoneds
         {
             if (!running) return;
 
-            bool drawFrame = (frameCounter % (frameskip + 1)) == 0;
-            frameCounter++;
-
             try
             {
+                // Frameskip N: emulate N extra frames for each frame shown, so the
+                // game advances N+1 frames per displayed frame. Only the last one is copied.
+                for (int i = 0; i < frameskip; i++)
+                {
+                    mel_run_frame();
+                    frameCounter++;
+                }
                 mel_run_frame();
-                if (!drawFrame) return;
+                frameCounter++;
                 mel_copy_frame(frame);
             }
             catch (Exception ex)
