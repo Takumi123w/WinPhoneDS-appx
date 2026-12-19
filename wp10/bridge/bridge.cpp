@@ -1,5 +1,8 @@
 // C API used by the Windows Phone app (C# P/Invoke) to run melonDS.
 // Uses the core's built-in FreeBIOS and generated firmware, so no Nintendo files are needed.
+#ifdef _WIN32
+#include <windows.h>
+#endif
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -111,7 +114,37 @@ __declspec(dllexport) void mel_set_save_name(const char* name)
     BridgeState::SaveName = std::move(n);
 }
 
+static std::string g_romPath;
+static int BootRomImpl(const char* romPath, bool allowJit);
+
+// SEH helpers: no C++ objects with destructors in these frames.
+static int SehBootRom(const char* romPath, bool allowJit, int* result)
+{
+    __try { *result = BootRomImpl(romPath, allowJit); return 1; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
+static void SehRunFrame(bool* ok)
+{
+    __try { g_nds->RunFrame(); *ok = true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { *ok = false; }
+}
+
+// Boot with the JIT. If the JIT crashes, boot again on the interpreter so the app keeps running.
 __declspec(dllexport) int mel_boot_rom(const char* romPath)
+{
+    g_romPath = romPath ? romPath : "";
+    int result = 0;
+    if (SehBootRom(g_romPath.c_str(), true, &result))
+        return result;
+    Platform::Log(Platform::Error, "boot: JIT crashed; rebooting on the interpreter");
+    if (SehBootRom(g_romPath.c_str(), false, &result))
+        return result;
+    Platform::Log(Platform::Error, "boot: crashed on the interpreter too");
+    return 4;
+}
+
+static int BootRomImpl(const char* romPath, bool allowJit)
 {
     {
         std::lock_guard<std::mutex> lock(g_audioMutex);
@@ -189,7 +222,7 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
     // null code pointer.
     // JIT is off by default until the ARM32 backend is stable; boot uses the interpreter.
     constexpr bool kJitEnabled = true;
-    void* probe = kJitEnabled ? ARMJIT_Global::AllocateCodeMem() : nullptr;
+    void* probe = (allowJit && kJitEnabled) ? ARMJIT_Global::AllocateCodeMem() : nullptr;
     if (probe)
     {
         ARMJIT_Global::FreeCodeMem(probe);
@@ -256,7 +289,23 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
 __declspec(dllexport) void mel_run_frame()
 {
     if (!g_nds) return;
-    g_nds->RunFrame();
+    bool ok = false;
+    SehRunFrame(&ok);
+    if (!ok)
+    {
+        if (g_jitEnabled)
+        {
+            Platform::Log(Platform::Error, "frame: JIT crashed; rebooting on the interpreter");
+            std::string path = g_romPath;
+            int result = 0;
+            if (SehBootRom(path.c_str(), false, &result))
+                return;
+        }
+        Platform::Log(Platform::Error, "frame: emulation crashed; stopping");
+        std::lock_guard<std::mutex> lock(g_audioMutex);
+        g_nds.reset();
+        return;
+    }
     ++g_frames;
     if (g_frames == 1 || g_frames % 600 == 0)
     {
