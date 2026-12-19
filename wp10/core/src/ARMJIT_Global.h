@@ -29,7 +29,12 @@ namespace melonDS
 namespace ARMJIT_Global
 {
 
+#if defined(MELONDS_UWP)
+// A 32-bit UWP app often cannot get one 32 MB executable mapping; use a smaller slice.
+static constexpr size_t CodeMemorySliceSize = 1024*1024*4;
+#else
 static constexpr size_t CodeMemorySliceSize = 1024*1024*32;
+#endif
 
 void Init();
 void DeInit();

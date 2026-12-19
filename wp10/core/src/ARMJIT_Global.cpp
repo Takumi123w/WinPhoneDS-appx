@@ -1,5 +1,6 @@
 #include "ARMJIT_Global.h"
 #include "ARMJIT_Memory.h"
+#include "Platform.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -86,13 +87,13 @@ void* AllocateCodeMem()
         PAGE_EXECUTE_READWRITE, CodeMemorySliceSize, nullptr);
     if (!mapping)
     {
-        printf("UWP JIT: CreateFileMappingFromApp failed (%lu), falling back to interpreter\n", GetLastError());
+        Platform::Log(Platform::Error, "UWP JIT: CreateFileMappingFromApp failed (%lu, slice %u KB), falling back to interpreter", GetLastError(), (unsigned)(CodeMemorySliceSize/1024));
         return nullptr;
     }
     void* ptr = MapViewOfFileFromApp(mapping, FILE_MAP_ALL_ACCESS | FILE_MAP_EXECUTE, 0, CodeMemorySliceSize);
     if (!ptr)
     {
-        printf("UWP JIT: MapViewOfFileFromApp failed (%lu), falling back to interpreter\n", GetLastError());
+        Platform::Log(Platform::Error, "UWP JIT: MapViewOfFileFromApp failed (%lu), falling back to interpreter", GetLastError());
         CloseHandle(mapping);
         return nullptr;
     }
