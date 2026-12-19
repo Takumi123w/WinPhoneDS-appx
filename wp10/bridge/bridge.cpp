@@ -188,7 +188,7 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
     // If it didn't, fall back to the interpreter rather than crashing on a
     // null code pointer.
     // JIT is off by default until the ARM32 backend is stable; boot uses the interpreter.
-    constexpr bool kJitEnabled = false;
+    constexpr bool kJitEnabled = true;
     void* probe = kJitEnabled ? ARMJIT_Global::AllocateCodeMem() : nullptr;
     if (probe)
     {
