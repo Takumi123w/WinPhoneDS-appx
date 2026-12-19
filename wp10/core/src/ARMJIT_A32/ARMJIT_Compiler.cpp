@@ -118,16 +118,54 @@ constexpr u32 ARM_CODECYCLES_OFF = static_cast<u32>(offsetof(ARM, CodeCycles));
 // they are verified on a device (see TryEmitDirectDP).
 constexpr bool kEnableDirectOps = false;
 
+void Emit16(u8*& ptr, u16 half)
+{
+    std::memcpy(ptr, &half, 2);
+    ptr += 2;
+}
 void Emit32(u8*& ptr, u32 word)
 {
     std::memcpy(ptr, &word, 4);
     ptr += 4;
 }
+
+#if defined(_WIN32)
+// Windows on ARM32 (Windows RT / Windows 10 Mobile) is strictly Thumb-2 only;
+// entering classic A32 state (even PC, bit 0 == 0) faults immediately.
+constexpr u16 T2_PUSH_R4R5R6LR() { return 0xB570; }
+constexpr u16 T2_POP_R4R5R6PC() { return 0xBD70; }
+constexpr u16 T2_MOV_REG(u32 d, u32 s)
+{
+    return static_cast<u16>(0x4600 | ((d & 8) << 4) | ((s & 0xF) << 3) | (d & 7));
+}
+constexpr u16 T2_BLX_REG(u32 reg)
+{
+    return static_cast<u16>(0x4780 | ((reg & 0xF) << 3));
+}
+void EmitT2MovImm(u8*& ptr, bool isTop, u32 reg, u32 imm16)
+{
+    u32 imm4 = (imm16 >> 12) & 0xF;
+    u32 i    = (imm16 >> 11) & 0x1;
+    u32 imm3 = (imm16 >> 8)  & 0x7;
+    u32 imm8 =  imm16        & 0xFF;
+    u16 base = isTop ? 0xF2C0 : 0xF240;
+    u16 hw1 = static_cast<u16>(base | (i << 10) | imm4);
+    u16 hw2 = static_cast<u16>((imm3 << 12) | ((reg & 0xF) << 8) | imm8);
+    Emit16(ptr, hw1);
+    Emit16(ptr, hw2);
+}
+void EmitLoadPtr(u8*& ptr, u32 reg, u32 addr)
+{
+    EmitT2MovImm(ptr, false, reg, addr & 0xFFFF);
+    EmitT2MovImm(ptr, true,  reg, addr >> 16);
+}
+#else
 void EmitLoadPtr(u8*& ptr, u32 reg, u32 addr)
 {
     Emit32(ptr, MOVW(reg, addr & 0xFFFF));
     Emit32(ptr, MOVT(reg, addr >> 16));
 }
+#endif
 
 // cpu->Cycles += cpu->CodeCycles (r4 holds the ARM pointer).
 void EmitAddCycles(u8*& ptr)
@@ -238,11 +276,19 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
 
     u8* code = CodeWritePtr;
     u8* const blockWrite = code;
+    u8* const entryBase = static_cast<u8*>(CodeMemBase) + (code - CodeWriteBase);
+#if defined(_WIN32)
+    // Set bit 0 for Thumb-2 state on Windows ARM32.
+    JitBlockEntry entry = reinterpret_cast<JitBlockEntry>(reinterpret_cast<uintptr_t>(entryBase) | 1u);
+    // r4 = cpu, r5 = A32_ExecOne; blx clobbers lr, so save it for the block.
+    Emit16(code, T2_PUSH_R4R5R6LR());
+#else
     // Code is written through the writable alias; the entry point is the same
     // offset inside the executable view.
-    JitBlockEntry entry = reinterpret_cast<JitBlockEntry>(static_cast<u8*>(CodeMemBase) + (code - CodeWriteBase));
+    JitBlockEntry entry = reinterpret_cast<JitBlockEntry>(entryBase);
     // r4 = cpu, r5 = A32_ExecOne; blx clobbers lr, so save it for the block.
     Emit32(code, PUSH_R4R5R6LR());
+#endif
     EmitLoadPtr(code, 4, reinterpret_cast<u32>(cpu));
     EmitLoadPtr(code, 5, reinterpret_cast<u32>(&A32_ExecOne));
     // std::deque keeps element addresses stable across pushes, so pointers
@@ -277,22 +323,32 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
         else
         {
             ++g_helperOps;
+#if defined(_WIN32)
+            Emit16(code, T2_MOV_REG(0, 4)); // r0 = cpu
+            EmitLoadPtr(code, 1, reinterpret_cast<u32>(infoPtr));
+            Emit16(code, T2_BLX_REG(5));
+#else
             Emit32(code, MOV_REG(0, 4)); // r0 = cpu
             EmitLoadPtr(code, 1, reinterpret_cast<u32>(infoPtr));
             Emit32(code, BLX_R5());
+#endif
         }
     }
+#if defined(_WIN32)
+    Emit16(code, T2_POP_R4R5R6PC());
+#else
     Emit32(code, POP_R4R5R6PC());
+#endif
     CodeWritePtr = code;
     // The CPU fetches instructions through its instruction cache, which does not see
     // writes made through the data side. Flush the block so the new code is executed.
 #if defined(_WIN32)
-    FlushInstructionCache(GetCurrentProcess(), entry, static_cast<SIZE_T>(code - blockWrite));
+    FlushInstructionCache(GetCurrentProcess(), entryBase, static_cast<SIZE_T>(code - blockWrite));
 #endif
     ++g_blocksCompiled;
     if (g_blocksCompiled == 1 || g_blocksCompiled % 100 == 0)
-        Platform::Log(Platform::Info, "A32 JIT: %u blocks, %u direct ops, %u helper ops",
-            g_blocksCompiled, g_directOps, g_helperOps);
+        Platform::Log(Platform::Info, "A32 JIT: %u blocks, %u direct ops, %u helper ops (entry=%p helper=%p)",
+            g_blocksCompiled, g_directOps, g_helperOps, (void*)entry, (void*)&A32_ExecOne);
     return entry;
 }
 
