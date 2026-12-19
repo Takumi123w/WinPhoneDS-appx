@@ -182,8 +182,14 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
         .Interpolation = SanitizeInterpolation(g_audioInterpolation),
         .OutputSampleRate = static_cast<double>(g_audioSampleRate),
     };
+#ifdef JIT_ENABLED
+    Platform::Log(Platform::Info, "boot: this DLL includes the A32 JIT backend");
     if (!g_jitEnabled)
-        args.JIT = std::nullopt; // interpreter (default)
+        args.JIT = std::nullopt; // interpreter selected at runtime
+#else
+    Platform::Log(Platform::Info, "boot: this DLL is INTERPRETER-ONLY (no JIT backend compiled in)");
+    args.JIT = std::nullopt;
+#endif
     Platform::Log(Platform::Info, "boot: JIT %s", g_jitEnabled ? "enabled" : "disabled (interpreter)");
     auto nds = std::make_unique<NDS>(std::move(args), nullptr);
     nds->GPU.SetRenderer3D(std::make_unique<SoftRenderer>());
@@ -191,7 +197,8 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
         std::lock_guard<std::mutex> lock(g_audioMutex);
         g_nds = std::move(nds);
     }
-    Platform::Log(Platform::Info, "boot: core created (interpreter, software renderer, FreeBIOS)");
+    Platform::Log(Platform::Info, "boot: core created (software renderer, FreeBIOS, %s)",
+        g_jitEnabled ? "JIT requested" : "interpreter");
 
     // Match the Android frontend's boot order: reset the console before inserting
     // the cartridge, then set up direct boot and start.

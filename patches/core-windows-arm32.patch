@@ -21,10 +21,10 @@ index c74f6b93..f4fcbf37 100644
  cmake_dependent_option(ENABLE_JIT "Enable JIT recompiler" ON
 diff --git a/src/ARMJIT_A32/ARMJIT_Compiler.cpp b/src/ARMJIT_A32/ARMJIT_Compiler.cpp
 new file mode 100644
-index 00000000..5c1b6d7b
+index 00000000..4ec50d1e
 --- /dev/null
 +++ b/src/ARMJIT_A32/ARMJIT_Compiler.cpp
-@@ -0,0 +1,272 @@
+@@ -0,0 +1,273 @@
 +/*
 +    ARM32 call-threaded JIT backend. See ARMJIT_Compiler.h.
 +*/
@@ -273,7 +273,8 @@ index 00000000..5c1b6d7b
 +    }
 +    Emit32(code, POP_R4R5PC());
 +    CodeWritePtr = code;
-+    if (++g_blocksCompiled % 100 == 0)
++    ++g_blocksCompiled;
++    if (g_blocksCompiled == 1 || g_blocksCompiled % 100 == 0)
 +        Platform::Log(Platform::Info, "A32 JIT: %u blocks, %u direct ops, %u helper ops",
 +            g_blocksCompiled, g_directOps, g_helperOps);
 +    return entry;
