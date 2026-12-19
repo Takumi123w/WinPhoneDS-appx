@@ -40,6 +40,7 @@ void Init();
 void DeInit();
 
 void* AllocateCodeMem();
+void* CodeWriteAlias(void* codeMem);
 void FreeCodeMem(void* codeMem);
 
 #if defined(MELONDS_UWP)

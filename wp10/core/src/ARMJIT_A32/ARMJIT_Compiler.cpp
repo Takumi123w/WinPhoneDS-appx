@@ -164,7 +164,16 @@ Compiler::Compiler(melonDS::NDS& nds) : NDS(nds)
     CodeMemBase = ARMJIT_Global::AllocateCodeMem();
     if (CodeMemBase)
     {
-        CodeWritePtr = static_cast<u8*>(CodeMemBase);
+        CodeWriteBase = static_cast<u8*>(ARMJIT_Global::CodeWriteAlias(CodeMemBase));
+        if (!CodeWriteBase)
+        {
+            ARMJIT_Global::FreeCodeMem(CodeMemBase);
+            CodeMemBase = nullptr;
+        }
+    }
+    if (CodeMemBase)
+    {
+        CodeWritePtr = CodeWriteBase;
         CodeEnd = CodeWritePtr + ARMJIT_Global::CodeMemorySliceSize;
     }
     else
@@ -183,7 +192,7 @@ Compiler::~Compiler()
 
 void Compiler::Reset()
 {
-    CodeWritePtr = static_cast<u8*>(CodeMemBase);
+    CodeWritePtr = CodeWriteBase;
     Infos.clear();
 }
 
@@ -201,7 +210,9 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
         return nullptr;
 
     u8* code = CodeWritePtr;
-    JitBlockEntry entry = reinterpret_cast<JitBlockEntry>(code);
+    // Code is written through the writable alias; the entry point is the same
+    // offset inside the executable view.
+    JitBlockEntry entry = reinterpret_cast<JitBlockEntry>(static_cast<u8*>(CodeMemBase) + (code - CodeWriteBase));
     // r4 = cpu, r5 = A32_ExecOne; blx clobbers lr, so save it for the block.
     Emit32(code, PUSH_R4R5LR());
     EmitLoadPtr(code, 4, reinterpret_cast<u32>(cpu));

@@ -30,7 +30,7 @@ std::mutex globalMutex;
 // UWP cannot make the static data section executable. Code slices come from
 // CreateFileMappingFromApp, which only grants executable protection when the
 // package declares the codeGeneration capability.
-struct CodeMapping { void* Ptr; HANDLE Mapping; };
+struct CodeMapping { void* Ptr; HANDLE Mapping; void* Write; };
 static std::vector<CodeMapping> CodeMappings;
 static bool CodeGenAvailable = false;
 
@@ -112,7 +112,26 @@ void* AllocateCodeMem()
         CloseHandle(mapping);
         return nullptr;
     }
-    CodeMappings.push_back({ptr, mapping});
+    // The compiler writes instructions through a second, writable view of the same
+    // memory, and the CPU runs them through the executable view.
+    void* wptr = nullptr;
+    static const DWORD writeAccess[] = { FILE_MAP_WRITE, FILE_MAP_READ | FILE_MAP_WRITE };
+    for (DWORD access : writeAccess)
+    {
+        wptr = MapViewOfFileFromApp(mapping, access, 0, CodeMemorySliceSize);
+        if (wptr)
+            break;
+        DWORD err = GetLastError();
+        Platform::Log(Platform::Error, "UWP JIT: writable view (access 0x%lx) failed (%lu)", (unsigned long)access, (unsigned long)err);
+    }
+    if (!wptr)
+    {
+        Platform::Log(Platform::Error, "UWP JIT: no writable view of code memory; JIT disabled");
+        UnmapViewOfFile(ptr);
+        CloseHandle(mapping);
+        return nullptr;
+    }
+    CodeMappings.push_back({ptr, mapping, wptr});
     CodeGenAvailable = true;
     return ptr;
 #elif defined(_WIN32)
@@ -127,6 +146,21 @@ void* AllocateCodeMem()
 #endif
 }
 
+void* CodeWriteAlias(void* codeMem)
+{
+#if defined(_WIN32) && defined(MELONDS_UWP)
+    std::lock_guard guard(globalMutex);
+    for (const auto& m : CodeMappings)
+    {
+        if (m.Ptr == codeMem)
+            return m.Write;
+    }
+    return nullptr;
+#else
+    return codeMem;
+#endif
+}
+
 void FreeCodeMem(void* codeMem)
 {
     std::lock_guard guard(globalMutex);
@@ -136,6 +170,7 @@ void FreeCodeMem(void* codeMem)
     {
         if (it->Ptr == codeMem)
         {
+            UnmapViewOfFile(it->Write);
             UnmapViewOfFile(codeMem);
             CloseHandle(it->Mapping);
             CodeMappings.erase(it);

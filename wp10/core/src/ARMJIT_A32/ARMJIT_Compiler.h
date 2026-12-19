@@ -65,6 +65,7 @@ public:
 
     melonDS::NDS& NDS;
     void* CodeMemBase = nullptr;
+    u8* CodeWriteBase = nullptr;
     u8* CodeWritePtr = nullptr;
     u8* CodeEnd = nullptr;
     std::deque<A32Instr> Infos;
