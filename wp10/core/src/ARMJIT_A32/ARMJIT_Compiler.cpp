@@ -4,6 +4,10 @@
 
 #include "ARMJIT_Compiler.h"
 
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
 #if defined(JIT_ENABLED) && (defined(_M_ARM) || defined(__arm__))
 
 #include "../ARMInterpreter.h"
@@ -210,6 +214,7 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
         return nullptr;
 
     u8* code = CodeWritePtr;
+    u8* const blockWrite = code;
     // Code is written through the writable alias; the entry point is the same
     // offset inside the executable view.
     JitBlockEntry entry = reinterpret_cast<JitBlockEntry>(static_cast<u8*>(CodeMemBase) + (code - CodeWriteBase));
@@ -256,6 +261,11 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
     }
     Emit32(code, POP_R4R5PC());
     CodeWritePtr = code;
+    // The CPU fetches instructions through its instruction cache, which does not see
+    // writes made through the data side. Flush the block so the new code is executed.
+#if defined(_WIN32)
+    FlushInstructionCache(GetCurrentProcess(), entry, static_cast<SIZE_T>(code - blockWrite));
+#endif
     ++g_blocksCompiled;
     if (g_blocksCompiled == 1 || g_blocksCompiled % 100 == 0)
         Platform::Log(Platform::Info, "A32 JIT: %u blocks, %u direct ops, %u helper ops",
