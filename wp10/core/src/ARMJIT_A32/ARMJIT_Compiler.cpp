@@ -358,6 +358,15 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
 extern "C" void ARM_Dispatch(melonDS::ARM* cpu, JitBlockEntry entry)
 {
     (void)cpu;
+    static u32 dispatchCount = 0;
+    if (dispatchCount < 3)
+    {
+        ++dispatchCount;
+        const u8* raw = reinterpret_cast<const u8*>(reinterpret_cast<uintptr_t>(entry) & ~1u);
+        Platform::Log(Platform::Info, "A32 dispatch #%u: entry=%p bytes=%02X %02X %02X %02X %02X %02X %02X %02X",
+            dispatchCount, (void*)entry,
+            raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7]);
+    }
     entry();
 }
 

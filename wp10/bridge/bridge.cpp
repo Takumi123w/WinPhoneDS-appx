@@ -129,12 +129,41 @@ static int BootGuarded(const char* romPath, bool allowJit, int* result)
     catch (...) { Platform::Log(Platform::Error, "boot: C++ exception of unknown type"); return 0; }
 }
 
+static int LogSehFilter(const char* where, EXCEPTION_POINTERS* ep)
+{
+    if (!ep || !ep->ExceptionRecord)
+    {
+        Platform::Log(Platform::Error, "%s: hardware exception (no record)", where);
+        return EXCEPTION_EXECUTE_HANDLER;
+    }
+    auto* r = ep->ExceptionRecord;
+    auto* c = ep->ContextRecord;
+#if defined(_M_ARM) || defined(__arm__)
+    Platform::Log(Platform::Error,
+        "%s: SEH code=0x%08lX addr=%p info0=0x%lX info1=0x%lX pc=0x%08lX lr=0x%08lX sp=0x%08lX r0=0x%08lX r1=0x%08lX r4=0x%08lX r5=0x%08lX",
+        where,
+        (unsigned long)r->ExceptionCode,
+        r->ExceptionAddress,
+        r->NumberParameters > 0 ? (unsigned long)r->ExceptionInformation[0] : 0ul,
+        r->NumberParameters > 1 ? (unsigned long)r->ExceptionInformation[1] : 0ul,
+        c ? (unsigned long)c->Pc : 0ul,
+        c ? (unsigned long)c->Lr : 0ul,
+        c ? (unsigned long)c->Sp : 0ul,
+        c ? (unsigned long)c->R0 : 0ul,
+        c ? (unsigned long)c->R1 : 0ul,
+        c ? (unsigned long)c->R4 : 0ul,
+        c ? (unsigned long)c->R5 : 0ul);
+#else
+    Platform::Log(Platform::Error, "%s: SEH code=0x%08lX addr=%p",
+        where, (unsigned long)r->ExceptionCode, r->ExceptionAddress);
+#endif
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
 static bool RunFrameGuarded()
 {
-    try { g_nds->RunFrame(); return true; }
-    catch (const std::exception& e) { Platform::Log(Platform::Error, "frame: C++ exception std::exception: %s", e.what()); return false; }
-    catch (const char* msg) { Platform::Log(Platform::Error, "frame: C++ exception const char*: %s", msg); return false; }
-    catch (...) { Platform::Log(Platform::Error, "frame: C++ exception of unknown type"); return false; }
+    g_nds->RunFrame();
+    return true;
 }
 
 // Returns 1 on success, 0 if anything went wrong (the failure is logged).
@@ -142,9 +171,8 @@ static int SehBootRom(const char* romPath, bool allowJit, int* result)
 {
     int ok = 0;
     __try { ok = BootGuarded(romPath, allowJit, result); }
-    __except (EXCEPTION_EXECUTE_HANDLER)
+    __except (LogSehFilter("boot", GetExceptionInformation()))
     {
-        Platform::Log(Platform::Error, "boot: hardware exception 0x%08lx", (unsigned long)GetExceptionCode());
         ok = 0;
     }
     return ok;
@@ -154,9 +182,8 @@ static void SehRunFrame(bool* ok)
 {
     *ok = false;
     __try { *ok = RunFrameGuarded(); }
-    __except (EXCEPTION_EXECUTE_HANDLER)
+    __except (LogSehFilter("frame", GetExceptionInformation()))
     {
-        Platform::Log(Platform::Error, "frame: hardware exception 0x%08lx", (unsigned long)GetExceptionCode());
         *ok = false;
     }
 }
