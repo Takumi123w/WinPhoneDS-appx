@@ -13,8 +13,14 @@ namespace winphoneds
         private const string AppShowKeypadDefaultKey = "app_show_keypad_default";
         private const string AppAudioEnabledKey = "app_audio_enabled";
         private const string AppAudioModeKey = "app_audio_mode";
+        private const string AppAudioLatencyMsKey = "app_audio_latency_ms";
+        private const string AppAudioSampleRateKey = "app_audio_sample_rate";
+        private const string AppAudioInterpKey = "app_audio_interpolation";
         private const string AudioModeMss = "mss";
         private const string AudioModeGraph = "audiograph";
+        private const int DefaultAudioLatencyMs = 50;
+        private const int DefaultAudioSampleRate = 48000;
+        private const int DefaultAudioInterp = 0;
 
         private static readonly SolidColorBrush AccentBrush = new SolidColorBrush(Color.FromArgb(255, 0, 171, 169));
         private static readonly SolidColorBrush InactiveBrush = new SolidColorBrush(Color.FromArgb(255, 38, 38, 38));
@@ -35,6 +41,9 @@ namespace winphoneds
             DefaultKeypadSwitch.IsOn = GetBoolSetting(AppShowKeypadDefaultKey, true);
             AudioEnabledSwitch.IsOn = GetBoolSetting(AppAudioEnabledKey, true);
             ApplyAudioModeUI(GetStringSetting(AppAudioModeKey, AudioModeMss));
+            ApplyAudioLatencyUI(GetIntSetting(AppAudioLatencyMsKey, DefaultAudioLatencyMs));
+            ApplyAudioSampleRateUI(GetIntSetting(AppAudioSampleRateKey, DefaultAudioSampleRate));
+            ApplyAudioInterpUI(GetIntSetting(AppAudioInterpKey, DefaultAudioInterp));
             isLoading = false;
         }
 
@@ -54,6 +63,14 @@ namespace winphoneds
             return defaultValue;
         }
 
+        private static int GetIntSetting(string key, int defaultValue)
+        {
+            object val;
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(key, out val) && val is int)
+                return (int)val;
+            return defaultValue;
+        }
+
         private void ApplyAudioModeUI(string mode)
         {
             bool useGraph = string.Equals(mode, AudioModeGraph, StringComparison.OrdinalIgnoreCase);
@@ -61,6 +78,35 @@ namespace winphoneds
             AudioModeMssButton.Foreground = useGraph ? WhiteBrush : BlackBrush;
             GraphOptionBorder.Background = useGraph ? AccentBrush : InactiveBrush;
             AudioModeGraphButton.Foreground = useGraph ? BlackBrush : WhiteBrush;
+        }
+
+        private void ApplyAudioLatencyUI(int latencyMs)
+        {
+            SetOptionState(Latency20Border, Latency20Button, latencyMs == 20);
+            SetOptionState(Latency50Border, Latency50Button, latencyMs == 50);
+            SetOptionState(Latency100Border, Latency100Button, latencyMs == 100);
+            SetOptionState(Latency200Border, Latency200Button, latencyMs == 200);
+        }
+
+        private void ApplyAudioSampleRateUI(int sampleRate)
+        {
+            SetOptionState(Rate22Border, Rate22Button, sampleRate == 22050);
+            SetOptionState(Rate32Border, Rate32Button, sampleRate == 32768);
+            SetOptionState(Rate48Border, Rate48Button, sampleRate == 48000);
+        }
+
+        private void ApplyAudioInterpUI(int interp)
+        {
+            SetOptionState(Interp0Border, Interp0Button, interp == 0);
+            SetOptionState(Interp1Border, Interp1Button, interp == 1);
+            SetOptionState(Interp2Border, Interp2Button, interp == 2);
+            SetOptionState(Interp3Border, Interp3Button, interp == 3);
+        }
+
+        private static void SetOptionState(Border border, Button button, bool active)
+        {
+            border.Background = active ? AccentBrush : InactiveBrush;
+            button.Foreground = active ? BlackBrush : WhiteBrush;
         }
 
         private void DefaultKeypadSwitch_Toggled(object sender, RoutedEventArgs e)
@@ -83,6 +129,36 @@ namespace winphoneds
                 mode = AudioModeMss;
             ApplicationData.Current.LocalSettings.Values[AppAudioModeKey] = mode;
             ApplyAudioModeUI(mode);
+        }
+
+        private void AudioLatencyButton_Click(object sender, RoutedEventArgs e)
+        {
+            var button = sender as FrameworkElement;
+            int latencyMs;
+            if (button == null || button.Tag == null || !int.TryParse(button.Tag.ToString(), out latencyMs))
+                latencyMs = DefaultAudioLatencyMs;
+            ApplicationData.Current.LocalSettings.Values[AppAudioLatencyMsKey] = latencyMs;
+            ApplyAudioLatencyUI(latencyMs);
+        }
+
+        private void AudioSampleRateButton_Click(object sender, RoutedEventArgs e)
+        {
+            var button = sender as FrameworkElement;
+            int sampleRate;
+            if (button == null || button.Tag == null || !int.TryParse(button.Tag.ToString(), out sampleRate))
+                sampleRate = DefaultAudioSampleRate;
+            ApplicationData.Current.LocalSettings.Values[AppAudioSampleRateKey] = sampleRate;
+            ApplyAudioSampleRateUI(sampleRate);
+        }
+
+        private void AudioInterpButton_Click(object sender, RoutedEventArgs e)
+        {
+            var button = sender as FrameworkElement;
+            int interp;
+            if (button == null || button.Tag == null || !int.TryParse(button.Tag.ToString(), out interp))
+                interp = DefaultAudioInterp;
+            ApplicationData.Current.LocalSettings.Values[AppAudioInterpKey] = interp;
+            ApplyAudioInterpUI(interp);
         }
 
         private void BackButton_Click(object sender, RoutedEventArgs e)

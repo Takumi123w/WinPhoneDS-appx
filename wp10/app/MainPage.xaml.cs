@@ -53,6 +53,9 @@ namespace winphoneds
         private static extern void mel_set_touch(int x, int y, int pressed);
 
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void mel_set_audio_quality(int sampleRate, int interpolation);
+
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
         private static extern int mel_get_audio_sample_rate();
 
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -90,8 +93,14 @@ namespace winphoneds
         private const string AppShowKeypadDefaultKey = "app_show_keypad_default";
         private const string AppAudioEnabledKey = "app_audio_enabled";
         private const string AppAudioModeKey = "app_audio_mode";
+        private const string AppAudioLatencyMsKey = "app_audio_latency_ms";
+        private const string AppAudioSampleRateKey = "app_audio_sample_rate";
+        private const string AppAudioInterpKey = "app_audio_interpolation";
         private const string AudioModeMss = "mss";
         private const string AudioModeGraph = "audiograph";
+        private const int DefaultAudioLatencyMs = 50;
+        private const int DefaultAudioSampleRate = 48000;
+        private const int DefaultAudioInterp = 0;
 
         public MainPage()
         {
@@ -222,6 +231,9 @@ namespace winphoneds
             ApplyAudioModeChecks(mode);
             if (!GetAppBoolSetting(AppAudioEnabledKey, true)) return;
 
+            try { mel_set_audio_quality(LoadAudioSampleRate(), LoadAudioInterpolation()); }
+            catch (Exception) { }
+
             int rate = mel_get_audio_sample_rate();
             audioSampleRate = rate > 0 ? (uint)rate : 48000;
             audioSessionId++;
@@ -242,12 +254,13 @@ namespace winphoneds
             try
             {
                 audioTimestamp = TimeSpan.Zero;
+                int latencyMs = LoadAudioLatencyMs();
 
                 var encoding = AudioEncodingProperties.CreatePcm(audioSampleRate, 2, 16);
                 var descriptor = new AudioStreamDescriptor(encoding);
                 audioSource = new MediaStreamSource(descriptor)
                 {
-                    BufferTime = TimeSpan.FromMilliseconds(50),
+                    BufferTime = TimeSpan.FromMilliseconds(latencyMs),
                     CanSeek = false
                 };
                 audioSource.Starting += AudioSource_Starting;
@@ -268,10 +281,21 @@ namespace winphoneds
         {
             try
             {
-                var settings = new AudioGraphSettings(AudioRenderCategory.GameEffects)
+                int latencyMs = LoadAudioLatencyMs();
+                var settings = new AudioGraphSettings(AudioRenderCategory.GameEffects);
+                if (latencyMs <= 50)
                 {
-                    QuantumSizeSelectionMode = QuantumSizeSelectionMode.LowestLatency
-                };
+                    settings.QuantumSizeSelectionMode = QuantumSizeSelectionMode.LowestLatency;
+                }
+                else if (latencyMs <= 100)
+                {
+                    settings.QuantumSizeSelectionMode = QuantumSizeSelectionMode.SystemDefault;
+                }
+                else
+                {
+                    settings.QuantumSizeSelectionMode = QuantumSizeSelectionMode.ClosestToDesired;
+                    settings.DesiredSamplesPerQuantum = (int)(audioSampleRate * latencyMs / 1000);
+                }
 
                 var createResult = await AudioGraph.CreateAsync(settings);
                 if (navigatingAway || sessionId != audioSessionId)
@@ -623,6 +647,42 @@ namespace winphoneds
             if (!int.TryParse(item.Tag.ToString(), out value)) return;
             ApplyFrameskip(value);
             SaveFrameskip(currentRomKey, value);
+        }
+
+        private static int LoadAudioSampleRate()
+        {
+            object val;
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(AppAudioSampleRateKey, out val) && val is int)
+            {
+                int rate = (int)val;
+                if (rate == 22050 || rate == 32768 || rate == 44100 || rate == 48000)
+                    return rate;
+            }
+            return DefaultAudioSampleRate;
+        }
+
+        private static int LoadAudioInterpolation()
+        {
+            object val;
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(AppAudioInterpKey, out val) && val is int)
+            {
+                int interp = (int)val;
+                if (interp >= 0 && interp <= 3)
+                    return interp;
+            }
+            return DefaultAudioInterp;
+        }
+
+        private static int LoadAudioLatencyMs()
+        {
+            object val;
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(AppAudioLatencyMsKey, out val) && val is int)
+            {
+                int ms = (int)val;
+                if (ms >= 20 && ms <= 200)
+                    return ms;
+            }
+            return DefaultAudioLatencyMs;
         }
 
         private static string LoadAudioMode()

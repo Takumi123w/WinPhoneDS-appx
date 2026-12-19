@@ -26,6 +26,27 @@ namespace
 std::unique_ptr<NDS> g_nds;
 std::mutex g_audioMutex;
 unsigned long long g_frames = 0;
+int g_audioSampleRate = 48000;
+int g_audioInterpolation = 0; // 0=None, 1=Linear, 2=Cosine, 3=Cubic, 4=SNESGaussian
+
+int SanitizeSampleRate(int rate)
+{
+    if (rate == 22050 || rate == 32768 || rate == 44100 || rate == 48000)
+        return rate;
+    return 48000;
+}
+
+AudioInterpolation SanitizeInterpolation(int interp)
+{
+    switch (interp)
+    {
+    case 1: return AudioInterpolation::Linear;
+    case 2: return AudioInterpolation::Cosine;
+    case 3: return AudioInterpolation::Cubic;
+    case 4: return AudioInterpolation::SNESGaussian;
+    default: return AudioInterpolation::None;
+    }
+}
 
 // melonDS key bits are active-low: 0xFFF means every key is released.
 // Standard mapping: 0=A 1=B 2=Select 3=Start 4=Right 5=Left 6=Up 7=Down 8=R 9=L.
@@ -153,6 +174,8 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
 
     NDSArgs args {
         .JIT = std::nullopt, // no JIT in this build (interpreter only)
+        .Interpolation = SanitizeInterpolation(g_audioInterpolation),
+        .OutputSampleRate = static_cast<double>(g_audioSampleRate),
     };
     auto nds = std::make_unique<NDS>(std::move(args), nullptr);
     nds->GPU.SetRenderer3D(std::make_unique<SoftRenderer>());
@@ -236,10 +259,24 @@ __declspec(dllexport) void mel_shutdown()
     g_nds.reset();
 }
 
+// Configure output sample rate (22050, 32768, 44100, 48000) and SPU interpolation (0..4).
+__declspec(dllexport) void mel_set_audio_quality(int sampleRate, int interpolation)
+{
+    std::lock_guard<std::mutex> lock(g_audioMutex);
+    g_audioSampleRate = SanitizeSampleRate(sampleRate);
+    g_audioInterpolation = (interpolation >= 0 && interpolation <= 4) ? interpolation : 0;
+    if (g_nds)
+    {
+        g_nds->SPU.SetOutputSampleRate(static_cast<double>(g_audioSampleRate));
+        g_nds->SPU.SetInterpolation(SanitizeInterpolation(g_audioInterpolation));
+    }
+}
+
 // Output sample rate configured in NDSArgs (default 48000 Hz stereo 16-bit PCM).
 __declspec(dllexport) int mel_get_audio_sample_rate()
 {
-    return 48000;
+    std::lock_guard<std::mutex> lock(g_audioMutex);
+    return g_audioSampleRate;
 }
 
 // Number of stereo frames currently waiting in the SPU output buffer.

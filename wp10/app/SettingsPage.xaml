@@ -67,6 +67,103 @@
                                         Padding="12,8"/>
                             </Border>
                         </StackPanel>
+                        <TextBlock Text="Audio sync latency" FontSize="15" Foreground="#FFFFFF"
+                                   Margin="0,14,0,8"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Border x:Name="Latency20Border" Background="#262626" CornerRadius="8"
+                                    Margin="0,0,6,0">
+                                <Button x:Name="Latency20Button" Content="20 ms"
+                                        Tag="20" Click="AudioLatencyButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#FFFFFF" FontWeight="SemiBold"
+                                        Padding="10,8"/>
+                            </Border>
+                            <Border x:Name="Latency50Border" Background="#00ABA9" CornerRadius="8"
+                                    Margin="0,0,6,0">
+                                <Button x:Name="Latency50Button" Content="50 ms"
+                                        Tag="50" Click="AudioLatencyButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#000000" FontWeight="SemiBold"
+                                        Padding="10,8"/>
+                            </Border>
+                            <Border x:Name="Latency100Border" Background="#262626" CornerRadius="8"
+                                    Margin="0,0,6,0">
+                                <Button x:Name="Latency100Button" Content="100 ms"
+                                        Tag="100" Click="AudioLatencyButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#FFFFFF" FontWeight="SemiBold"
+                                        Padding="10,8"/>
+                            </Border>
+                            <Border x:Name="Latency200Border" Background="#262626" CornerRadius="8">
+                                <Button x:Name="Latency200Button" Content="200 ms"
+                                        Tag="200" Click="AudioLatencyButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#FFFFFF" FontWeight="SemiBold"
+                                        Padding="10,8"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="Audio quality (sample rate)" FontSize="15" Foreground="#FFFFFF"
+                                   Margin="0,14,0,8"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Border x:Name="Rate22Border" Background="#262626" CornerRadius="8"
+                                    Margin="0,0,6,0">
+                                <Button x:Name="Rate22Button" Content="22 kHz"
+                                        Tag="22050" Click="AudioSampleRateButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#FFFFFF" FontWeight="SemiBold"
+                                        Padding="12,8"/>
+                            </Border>
+                            <Border x:Name="Rate32Border" Background="#262626" CornerRadius="8"
+                                    Margin="0,0,6,0">
+                                <Button x:Name="Rate32Button" Content="32 kHz"
+                                        Tag="32768" Click="AudioSampleRateButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#FFFFFF" FontWeight="SemiBold"
+                                        Padding="12,8"/>
+                            </Border>
+                            <Border x:Name="Rate48Border" Background="#00ABA9" CornerRadius="8">
+                                <Button x:Name="Rate48Button" Content="48 kHz"
+                                        Tag="48000" Click="AudioSampleRateButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#000000" FontWeight="SemiBold"
+                                        Padding="12,8"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="Audio interpolation" FontSize="15" Foreground="#FFFFFF"
+                                   Margin="0,14,0,8"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Border x:Name="Interp0Border" Background="#00ABA9" CornerRadius="8"
+                                    Margin="0,0,6,0">
+                                <Button x:Name="Interp0Button" Content="None"
+                                        Tag="0" Click="AudioInterpButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#000000" FontWeight="SemiBold"
+                                        Padding="10,8"/>
+                            </Border>
+                            <Border x:Name="Interp1Border" Background="#262626" CornerRadius="8"
+                                    Margin="0,0,6,0">
+                                <Button x:Name="Interp1Button" Content="Linear"
+                                        Tag="1" Click="AudioInterpButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#FFFFFF" FontWeight="SemiBold"
+                                        Padding="10,8"/>
+                            </Border>
+                            <Border x:Name="Interp2Border" Background="#262626" CornerRadius="8"
+                                    Margin="0,0,6,0">
+                                <Button x:Name="Interp2Button" Content="Cosine"
+                                        Tag="2" Click="AudioInterpButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#FFFFFF" FontWeight="SemiBold"
+                                        Padding="10,8"/>
+                            </Border>
+                            <Border x:Name="Interp3Border" Background="#262626" CornerRadius="8">
+                                <Button x:Name="Interp3Button" Content="Cubic"
+                                        Tag="3" Click="AudioInterpButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#FFFFFF" FontWeight="SemiBold"
+                                        Padding="10,8"/>
+                            </Border>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>
