@@ -3,6 +3,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
+#include <exception>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -123,13 +124,17 @@ static int BootRomImpl(const char* romPath, bool allowJit);
 static int BootGuarded(const char* romPath, bool allowJit, int* result)
 {
     try { *result = BootRomImpl(romPath, allowJit); return 1; }
-    catch (...) { Platform::Log(Platform::Error, "boot: C++ exception"); return 0; }
+    catch (const std::exception& e) { Platform::Log(Platform::Error, "boot: C++ exception std::exception: %s", e.what()); return 0; }
+    catch (const char* msg) { Platform::Log(Platform::Error, "boot: C++ exception const char*: %s", msg); return 0; }
+    catch (...) { Platform::Log(Platform::Error, "boot: C++ exception of unknown type"); return 0; }
 }
 
 static bool RunFrameGuarded()
 {
     try { g_nds->RunFrame(); return true; }
-    catch (...) { Platform::Log(Platform::Error, "frame: C++ exception"); return false; }
+    catch (const std::exception& e) { Platform::Log(Platform::Error, "frame: C++ exception std::exception: %s", e.what()); return false; }
+    catch (const char* msg) { Platform::Log(Platform::Error, "frame: C++ exception const char*: %s", msg); return false; }
+    catch (...) { Platform::Log(Platform::Error, "frame: C++ exception of unknown type"); return false; }
 }
 
 // Returns 1 on success, 0 if anything went wrong (the failure is logged).
