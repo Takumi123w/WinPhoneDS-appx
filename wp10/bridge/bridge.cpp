@@ -187,7 +187,9 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
     // Always use JIT, but verify the AppContainer granted an executable mapping.
     // If it didn't, fall back to the interpreter rather than crashing on a
     // null code pointer.
-    void* probe = ARMJIT_Global::AllocateCodeMem();
+    // JIT is off by default until the ARM32 backend is stable; boot uses the interpreter.
+    constexpr bool kJitEnabled = false;
+    void* probe = kJitEnabled ? ARMJIT_Global::AllocateCodeMem() : nullptr;
     if (probe)
     {
         ARMJIT_Global::FreeCodeMem(probe);
