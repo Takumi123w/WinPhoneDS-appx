@@ -75,7 +75,10 @@ namespace winphoneds
         private readonly WriteableBitmap bitmap = new WriteableBitmap(ScreenWidth, ScreenHeight);
         private readonly short[] audioShorts = new short[AudioChunkFrames * 2];
         private readonly byte[] audioBytes = new byte[AudioChunkFrames * 4];
+        private readonly short[] discardAudioShorts = new short[AudioChunkFrames * 2];
         private short[] graphAudioShorts = new short[4096 * 2];
+        private short lastAudioL;
+        private short lastAudioR;
         private MediaStreamSource audioSource;
         private AudioGraph audioGraph;
         private AudioFrameInputNode audioFrameInputNode;
@@ -291,7 +294,9 @@ namespace winphoneds
             try
             {
                 audioTimestamp = TimeSpan.Zero;
-                int latencyMs = LoadAudioLatencyMs();
+                lastAudioL = 0;
+                lastAudioR = 0;
+                int latencyMs = audioSyncEnabled ? LoadAudioLatencyMs() : Math.Min(LoadAudioLatencyMs(), 20);
 
                 var encoding = AudioEncodingProperties.CreatePcm(audioSampleRate, 2, 16);
                 var descriptor = new AudioStreamDescriptor(encoding);
@@ -320,7 +325,7 @@ namespace winphoneds
             {
                 int latencyMs = LoadAudioLatencyMs();
                 var settings = new AudioGraphSettings(AudioRenderCategory.GameEffects);
-                if (latencyMs <= 50)
+                if (!audioSyncEnabled || latencyMs <= 50)
                 {
                     settings.QuantumSizeSelectionMode = QuantumSizeSelectionMode.LowestLatency;
                 }
@@ -384,6 +389,20 @@ namespace winphoneds
             }
         }
 
+        private void TrimAudioBacklogForNonSync()
+        {
+            if (audioSyncEnabled || audioSyncMaxFrames <= 0) return;
+            int maxQueued = audioSyncMaxFrames * 2;
+            for (int i = 0; i < 4; i++)
+            {
+                int queued = mel_get_audio_size();
+                if (queued <= maxQueued) break;
+                int toDrop = queued - maxQueued;
+                if (toDrop > AudioChunkFrames) toDrop = AudioChunkFrames;
+                if (mel_read_audio(discardAudioShorts, toDrop) <= 0) break;
+            }
+        }
+
         private unsafe void AudioGraph_QuantumStarted(AudioGraph sender, object args)
         {
             if (!audioActive) return;
@@ -392,6 +411,8 @@ namespace winphoneds
 
             try
             {
+                TrimAudioBacklogForNonSync();
+
                 int frames = sender.SamplesPerQuantum;
                 if (frames <= 0) frames = AudioSilenceFrames;
                 int totalSamples = frames * 2;
@@ -400,6 +421,11 @@ namespace winphoneds
 
                 int readFrames = mel_read_audio(graphAudioShorts, frames);
                 int readSamples = readFrames > 0 ? readFrames * 2 : 0;
+                if (readFrames > 0)
+                {
+                    lastAudioL = graphAudioShorts[(readFrames - 1) * 2];
+                    lastAudioR = graphAudioShorts[(readFrames - 1) * 2 + 1];
+                }
 
                 uint byteSize = (uint)(totalSamples * sizeof(float));
                 var audioFrame = new AudioFrame(byteSize);
@@ -413,9 +439,22 @@ namespace winphoneds
                     int maxFloats = (int)(capacityInBytes / sizeof(float));
                     int count = totalSamples < maxFloats ? totalSamples : maxFloats;
 
-                    for (int i = 0; i < count; i++)
+                    if (!audioSyncEnabled && readSamples < count)
                     {
-                        outSamples[i] = i < readSamples ? graphAudioShorts[i] / 32768.0f : 0.0f;
+                        for (int i = 0; i < readSamples; i++)
+                            outSamples[i] = graphAudioShorts[i] / 32768.0f;
+                        for (int i = readSamples; i + 1 < count; i += 2)
+                        {
+                            lastAudioL = (short)((lastAudioL * 7) >> 3);
+                            lastAudioR = (short)((lastAudioR * 7) >> 3);
+                            outSamples[i] = lastAudioL / 32768.0f;
+                            outSamples[i + 1] = lastAudioR / 32768.0f;
+                        }
+                    }
+                    else
+                    {
+                        for (int i = 0; i < count; i++)
+                            outSamples[i] = i < readSamples ? graphAudioShorts[i] / 32768.0f : 0.0f;
                     }
                 }
                 inputNode.AddFrame(audioFrame);
@@ -472,11 +511,30 @@ namespace winphoneds
 
             try
             {
-                int frames = mel_read_audio(audioShorts, AudioChunkFrames);
+                TrimAudioBacklogForNonSync();
+
+                int targetFrames = audioSyncEnabled ? AudioChunkFrames : 512;
+                int frames = mel_read_audio(audioShorts, targetFrames);
                 int byteCount;
                 if (frames > 0)
                 {
+                    lastAudioL = audioShorts[(frames - 1) * 2];
+                    lastAudioR = audioShorts[(frames - 1) * 2 + 1];
                     byteCount = frames * 4;
+                    Buffer.BlockCopy(audioShorts, 0, audioBytes, 0, byteCount);
+                }
+                else if (!audioSyncEnabled)
+                {
+                    // Short smooth decay avoids pops and recovers quickly when 3D dips.
+                    frames = 256;
+                    byteCount = frames * 4;
+                    for (int i = 0; i < frames; i++)
+                    {
+                        lastAudioL = (short)((lastAudioL * 7) >> 3);
+                        lastAudioR = (short)((lastAudioR * 7) >> 3);
+                        audioShorts[i * 2] = lastAudioL;
+                        audioShorts[i * 2 + 1] = lastAudioR;
+                    }
                     Buffer.BlockCopy(audioShorts, 0, audioBytes, 0, byteCount);
                 }
                 else
