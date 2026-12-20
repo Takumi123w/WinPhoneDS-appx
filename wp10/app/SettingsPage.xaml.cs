@@ -13,6 +13,7 @@ namespace winphoneds
         private const string AppShowKeypadDefaultKey = "app_show_keypad_default";
         private const string AppAudioEnabledKey = "app_audio_enabled";
         private const string AppAudioModeKey = "app_audio_mode";
+        private const string AppAudioSyncKey = "app_audio_sync";
         private const string AppAudioLatencyMsKey = "app_audio_latency_ms";
         private const string AppAudioSampleRateKey = "app_audio_sample_rate";
         private const string AppAudioInterpKey = "app_audio_interpolation";
@@ -41,6 +42,7 @@ namespace winphoneds
             DefaultKeypadSwitch.IsOn = GetBoolSetting(AppShowKeypadDefaultKey, true);
             AudioEnabledSwitch.IsOn = GetBoolSetting(AppAudioEnabledKey, true);
             ApplyAudioModeUI(GetStringSetting(AppAudioModeKey, AudioModeMss));
+            ApplyAudioSyncUI(GetBoolSetting(AppAudioSyncKey, true));
             ApplyAudioLatencyUI(GetIntSetting(AppAudioLatencyMsKey, DefaultAudioLatencyMs));
             ApplyAudioSampleRateUI(GetIntSetting(AppAudioSampleRateKey, DefaultAudioSampleRate));
             ApplyAudioInterpUI(GetIntSetting(AppAudioInterpKey, DefaultAudioInterp));
@@ -78,6 +80,12 @@ namespace winphoneds
             AudioModeMssButton.Foreground = useGraph ? WhiteBrush : BlackBrush;
             GraphOptionBorder.Background = useGraph ? AccentBrush : InactiveBrush;
             AudioModeGraphButton.Foreground = useGraph ? BlackBrush : WhiteBrush;
+        }
+
+        private void ApplyAudioSyncUI(bool syncEnabled)
+        {
+            SetOptionState(AudioSyncOnBorder, AudioSyncOnButton, syncEnabled);
+            SetOptionState(AudioSyncOffBorder, AudioSyncOffButton, !syncEnabled);
         }
 
         private void ApplyAudioLatencyUI(int latencyMs)
@@ -129,6 +137,15 @@ namespace winphoneds
                 mode = AudioModeMss;
             ApplicationData.Current.LocalSettings.Values[AppAudioModeKey] = mode;
             ApplyAudioModeUI(mode);
+        }
+
+        private void AudioSyncButton_Click(object sender, RoutedEventArgs e)
+        {
+            var button = sender as FrameworkElement;
+            string tag = (button != null && button.Tag != null) ? button.Tag.ToString() : "sync";
+            bool syncEnabled = !string.Equals(tag, "nonsync", StringComparison.OrdinalIgnoreCase);
+            ApplicationData.Current.LocalSettings.Values[AppAudioSyncKey] = syncEnabled;
+            ApplyAudioSyncUI(syncEnabled);
         }
 
         private void AudioLatencyButton_Click(object sender, RoutedEventArgs e)

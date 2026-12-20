@@ -84,6 +84,8 @@ namespace winphoneds
         private uint audioSampleRate = 48000;
         private TimeSpan audioTimestamp;
         private volatile bool audioActive;
+        private bool audioSyncEnabled = true;
+        private int audioSyncMaxFrames;
         private bool running;
         private bool navigatingAway;
         private string currentRomKey;
@@ -99,6 +101,7 @@ namespace winphoneds
         private const string AppShowKeypadDefaultKey = "app_show_keypad_default";
         private const string AppAudioEnabledKey = "app_audio_enabled";
         private const string AppAudioModeKey = "app_audio_mode";
+        private const string AppAudioSyncKey = "app_audio_sync";
         private const string AppAudioLatencyMsKey = "app_audio_latency_ms";
         private const string AppAudioSampleRateKey = "app_audio_sample_rate";
         private const string AppAudioInterpKey = "app_audio_interpolation";
@@ -193,6 +196,16 @@ namespace winphoneds
         {
             if (!running) return;
 
+            if (audioActive && audioSyncEnabled && audioSyncMaxFrames > 0)
+            {
+                try
+                {
+                    if (mel_get_audio_size() > audioSyncMaxFrames)
+                        return;
+                }
+                catch (Exception) { }
+            }
+
             int activeSkip = frameskip == FrameskipDynamic ? dynamicSkip : frameskip;
             bool drawFrame = (frameCounter % (activeSkip + 1)) == 0;
             frameCounter++;
@@ -258,6 +271,8 @@ namespace winphoneds
 
             int rate = mel_get_audio_sample_rate();
             audioSampleRate = rate > 0 ? (uint)rate : 48000;
+            audioSyncEnabled = GetAppBoolSetting(AppAudioSyncKey, true);
+            audioSyncMaxFrames = (int)(audioSampleRate * Math.Max(LoadAudioLatencyMs(), 20) / 1000);
             audioSessionId++;
             int sessionId = audioSessionId;
 

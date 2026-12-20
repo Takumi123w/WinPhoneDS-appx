@@ -67,6 +67,25 @@
                                         Padding="12,8"/>
                             </Border>
                         </StackPanel>
+                        <TextBlock Text="Audio sync mode" FontSize="15" Foreground="#FFFFFF"
+                                   Margin="0,14,0,8"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Border x:Name="AudioSyncOnBorder" Background="#00ABA9" CornerRadius="8"
+                                    Margin="0,0,8,0">
+                                <Button x:Name="AudioSyncOnButton" Content="Sync"
+                                        Tag="sync" Click="AudioSyncButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#000000" FontWeight="SemiBold"
+                                        Padding="14,8"/>
+                            </Border>
+                            <Border x:Name="AudioSyncOffBorder" Background="#262626" CornerRadius="8">
+                                <Button x:Name="AudioSyncOffButton" Content="Non-sync"
+                                        Tag="nonsync" Click="AudioSyncButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#FFFFFF" FontWeight="SemiBold"
+                                        Padding="14,8"/>
+                            </Border>
+                        </StackPanel>
                         <TextBlock Text="Audio sync latency" FontSize="15" Foreground="#FFFFFF"
                                    Margin="0,14,0,8"/>
                         <StackPanel Orientation="Horizontal">
