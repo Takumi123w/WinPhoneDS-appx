@@ -19,6 +19,7 @@
 #include "GPU3D_Soft.h"
 
 #include <algorithm>
+#include <bit>
 #include <stdio.h>
 #include <string.h>
 #include "NDS.h"
@@ -80,6 +81,8 @@ void SoftRenderer::SetupRenderThread(GPU& gpu)
         // "I might need some of your scanlines before you finish the whole buffer,"
         // "so let me know as soon as you're done with each one."
         Platform::Semaphore_Reset(Sema_ScanlineCount);
+        ScanlinesReady.store(0, std::memory_order_release);
+        WaitingLine.store(-1, std::memory_order_relaxed);
     }
     else
     {
@@ -933,6 +936,17 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
     rp->XR = rp->SlopeR.Step();
 }
 
+inline bool DepthTest_Dispatch(int mode, s32 dstz, s32 z, u32 dstattr) noexcept
+{
+    switch (mode)
+    {
+    case 0: return DepthTest_LessThan_FrontFacing(dstz, z, dstattr);
+    case 1: return DepthTest_LessThan(dstz, z, dstattr);
+    case 2: return DepthTest_Equal_Z(dstz, z, dstattr);
+    default: return DepthTest_Equal_W(dstz, z, dstattr);
+    }
+}
+
 void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s32 y)
 {
     Polygon* polygon = rp->PolyData;
@@ -943,13 +957,19 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
     u32 polyalpha = (polygon->Attr >> 16) & 0x1F;
     bool wireframe = (polyalpha == 0);
 
-    bool (*fnDepthTest)(s32 dstz, s32 z, u32 dstattr);
+    int depthMode;
     if (polygon->Attr & (1<<14))
-        fnDepthTest = polygon->WBuffer ? DepthTest_Equal_W : DepthTest_Equal_Z;
+        depthMode = polygon->WBuffer ? 3 : 2;
     else if (polygon->FacingView)
-        fnDepthTest = DepthTest_LessThan_FrontFacing;
+        depthMode = 0;
     else
-        fnDepthTest = DepthTest_LessThan;
+        depthMode = 1;
+
+    const u32 lineOffset = FirstPixelOffset + (y * ScanlineWidth);
+    const bool isShadow = polygon->IsShadow;
+    const bool aaEnabled = (gpu.GPU3D.RenderDispCnt & (1<<4)) != 0;
+    const u32 alphaRef = gpu.GPU3D.RenderAlphaRef;
+    const bool updateTranslucentZ = (polygon->Attr & (1<<11)) != 0;
 
     PrevIsShadowMask = false;
 
@@ -1113,11 +1133,11 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
     else
     for (; x < xlimit; x++)
     {
-        u32 pixeladdr = FirstPixelOffset + (y*ScanlineWidth) + x;
+        u32 pixeladdr = lineOffset + x;
         u32 dstattr = AttrBuffer[pixeladdr];
 
         // check stencil buffer for shadows
-        if (polygon->IsShadow)
+        if (isShadow)
         {
             u8 stencil = StencilBuffer[256*(y&0x1) + x];
             if (!stencil)
@@ -1134,13 +1154,13 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
 
         // if depth test against the topmost pixel fails, test
         // against the pixel underneath
-        if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
+        if (!DepthTest_Dispatch(depthMode, DepthBuffer[pixeladdr], z, dstattr))
         {
             if (!(dstattr & 0xF) || pixeladdr >= BufferSize) continue;
 
             pixeladdr += BufferSize;
             dstattr = AttrBuffer[pixeladdr];
-            if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
+            if (!DepthTest_Dispatch(depthMode, DepthBuffer[pixeladdr], z, dstattr))
                 continue;
         }
 
@@ -1155,13 +1175,13 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
         u8 alpha = color >> 24;
 
         // alpha test
-        if (alpha <= gpu.GPU3D.RenderAlphaRef) continue;
+        if (alpha <= alphaRef) continue;
 
         if (alpha == 31)
         {
             u32 attr = polyattr | edge;
 
-            if (gpu.GPU3D.RenderDispCnt & (1<<4))
+            if (aaEnabled)
             {
                 // anti-aliasing: all edges are rendered
 
@@ -1190,12 +1210,12 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
         }
         else
         {
-            if (!(polygon->Attr & (1<<11))) z = -1;
-            PlotTranslucentPixel(gpu.GPU3D, pixeladdr, color, z, polyattr, polygon->IsShadow);
+            if (!updateTranslucentZ) z = -1;
+            PlotTranslucentPixel(gpu.GPU3D, pixeladdr, color, z, polyattr, isShadow);
 
             // blend with bottom pixel too, if needed
             if ((dstattr & 0xF) && (pixeladdr < BufferSize))
-                PlotTranslucentPixel(gpu.GPU3D, pixeladdr+BufferSize, color, z, polyattr, polygon->IsShadow);
+                PlotTranslucentPixel(gpu.GPU3D, pixeladdr+BufferSize, color, z, polyattr, isShadow);
         }
     }
 
@@ -1209,11 +1229,11 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
     else
     for (; x < xlimit; x++)
     {
-        u32 pixeladdr = FirstPixelOffset + (y*ScanlineWidth) + x;
+        u32 pixeladdr = lineOffset + x;
         u32 dstattr = AttrBuffer[pixeladdr];
 
         // check stencil buffer for shadows
-        if (polygon->IsShadow)
+        if (isShadow)
         {
             u8 stencil = StencilBuffer[256*(y&0x1) + x];
             if (!stencil)
@@ -1230,13 +1250,13 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
 
         // if depth test against the topmost pixel fails, test
         // against the pixel underneath
-        if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
+        if (!DepthTest_Dispatch(depthMode, DepthBuffer[pixeladdr], z, dstattr))
         {
             if (!(dstattr & 0xF) || pixeladdr >= BufferSize) continue;
 
             pixeladdr += BufferSize;
             dstattr = AttrBuffer[pixeladdr];
-            if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
+            if (!DepthTest_Dispatch(depthMode, DepthBuffer[pixeladdr], z, dstattr))
                 continue;
         }
 
@@ -1251,13 +1271,13 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
         u8 alpha = color >> 24;
 
         // alpha test
-        if (alpha <= gpu.GPU3D.RenderAlphaRef) continue;
+        if (alpha <= alphaRef) continue;
 
         if (alpha == 31)
         {
             u32 attr = polyattr | edge;
 
-            if ((gpu.GPU3D.RenderDispCnt & (1<<4)) && (attr & 0xF))
+            if (aaEnabled && (attr & 0xF))
             {
                 // anti-aliasing: all edges are rendered
 
@@ -1279,12 +1299,12 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
         }
         else
         {
-            if (!(polygon->Attr & (1<<11))) z = -1;
-            PlotTranslucentPixel(gpu.GPU3D, pixeladdr, color, z, polyattr, polygon->IsShadow);
+            if (!updateTranslucentZ) z = -1;
+            PlotTranslucentPixel(gpu.GPU3D, pixeladdr, color, z, polyattr, isShadow);
 
             // blend with bottom pixel too, if needed
             if ((dstattr & 0xF) && (pixeladdr < BufferSize))
-                PlotTranslucentPixel(gpu.GPU3D, pixeladdr+BufferSize, color, z, polyattr, polygon->IsShadow);
+                PlotTranslucentPixel(gpu.GPU3D, pixeladdr+BufferSize, color, z, polyattr, isShadow);
         }
     }
 
@@ -1301,11 +1321,11 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
     if (r_filledge)
     for (; x < xlimit; x++)
     {
-        u32 pixeladdr = FirstPixelOffset + (y*ScanlineWidth) + x;
+        u32 pixeladdr = lineOffset + x;
         u32 dstattr = AttrBuffer[pixeladdr];
 
         // check stencil buffer for shadows
-        if (polygon->IsShadow)
+        if (isShadow)
         {
             u8 stencil = StencilBuffer[256*(y&0x1) + x];
             if (!stencil)
@@ -1322,13 +1342,13 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
 
         // if depth test against the topmost pixel fails, test
         // against the pixel underneath
-        if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
+        if (!DepthTest_Dispatch(depthMode, DepthBuffer[pixeladdr], z, dstattr))
         {
             if (!(dstattr & 0xF) || pixeladdr >= BufferSize) continue;
 
             pixeladdr += BufferSize;
             dstattr = AttrBuffer[pixeladdr];
-            if (!fnDepthTest(DepthBuffer[pixeladdr], z, dstattr))
+            if (!DepthTest_Dispatch(depthMode, DepthBuffer[pixeladdr], z, dstattr))
                 continue;
         }
 
@@ -1343,13 +1363,13 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
         u8 alpha = color >> 24;
 
         // alpha test
-        if (alpha <= gpu.GPU3D.RenderAlphaRef) continue;
+        if (alpha <= alphaRef) continue;
 
         if (alpha == 31)
         {
             u32 attr = polyattr | edge;
 
-            if (gpu.GPU3D.RenderDispCnt & (1<<4))
+            if (aaEnabled)
             {
                 // anti-aliasing: all edges are rendered
 
@@ -1378,12 +1398,12 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
         }
         else
         {
-            if (!(polygon->Attr & (1<<11))) z = -1;
-            PlotTranslucentPixel(gpu.GPU3D, pixeladdr, color, z, polyattr, polygon->IsShadow);
+            if (!updateTranslucentZ) z = -1;
+            PlotTranslucentPixel(gpu.GPU3D, pixeladdr, color, z, polyattr, isShadow);
 
             // blend with bottom pixel too, if needed
             if ((dstattr & 0xF) && (pixeladdr < BufferSize))
-                PlotTranslucentPixel(gpu.GPU3D, pixeladdr+BufferSize, color, z, polyattr, polygon->IsShadow);
+                PlotTranslucentPixel(gpu.GPU3D, pixeladdr+BufferSize, color, z, polyattr, isShadow);
         }
     }
 
@@ -1391,16 +1411,23 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
     rp->XR = rp->SlopeR.Step();
 }
 
-void SoftRenderer::RenderScanline(const GPU& gpu, s32 y, int npolys)
+void SoftRenderer::RenderScanline(const GPU& gpu, s32 y, int numWords)
 {
-    for (int i = 0; i < npolys; i++)
-    {
-        RendererPolygon* rp = &PolygonList[i];
-        Polygon* polygon = rp->PolyData;
+    for (int idx = EndHead[y]; idx >= 0; idx = EndNext[idx])
+        ActiveMask[idx >> 5] &= ~(1u << (idx & 31));
 
-        if (y >= polygon->YTop && (y < polygon->YBottom || (y == polygon->YTop && polygon->YBottom == polygon->YTop)))
+    for (int idx = StartHead[y]; idx >= 0; idx = StartNext[idx])
+        ActiveMask[idx >> 5] |= (1u << (idx & 31));
+
+    for (int w = 0; w < numWords; w++)
+    {
+        u32 mask = ActiveMask[w];
+        while (mask)
         {
-            if (polygon->IsShadowMask)
+            int bit = std::countr_zero(mask);
+            mask &= mask - 1;
+            RendererPolygon* rp = &PolygonList[(w << 5) + bit];
+            if (rp->PolyData->IsShadowMask)
                 RenderShadowMaskScanline(gpu.GPU3D, rp, y);
             else
                 RenderPolygonScanline(gpu, rp, y);
@@ -1695,43 +1722,68 @@ void SoftRenderer::ClearBuffers(const GPU& gpu)
 
         for (int y = 0; y < ScanlineWidth*192; y+=ScanlineWidth)
         {
-            for (int x = 0; x < 256; x++)
-            {
-                u32 pixeladdr = FirstPixelOffset + y + x;
-                ColorBuffer[pixeladdr] = color;
-                DepthBuffer[pixeladdr] = clearz;
-                AttrBuffer[pixeladdr] = polyid;
-            }
+            u32 row = FirstPixelOffset + y;
+            std::fill_n(&ColorBuffer[row], 256, color);
+            std::fill_n(&DepthBuffer[row], 256, clearz);
+            std::fill_n(&AttrBuffer[row], 256, polyid);
         }
     }
 }
 
 void SoftRenderer::RenderPolygons(const GPU& gpu, bool threaded, Polygon** polygons, int npolys)
 {
+    std::fill_n(StartHead, 192, static_cast<s16>(-1));
+    std::fill_n(EndHead, 192, static_cast<s16>(-1));
+    memset(ActiveMask, 0, sizeof(ActiveMask));
+
     int j = 0;
     for (int i = 0; i < npolys; i++)
     {
-        if (polygons[i]->Degenerate) continue;
-        SetupPolygon(&PolygonList[j++], polygons[i]);
+        Polygon* poly = polygons[i];
+        if (poly->Degenerate) continue;
+
+        s32 ytop = std::max<s32>(0, poly->YTop);
+        s32 yend = (poly->YBottom == poly->YTop) ? (ytop + 1) : poly->YBottom;
+        if (ytop >= 192 || yend <= ytop) continue;
+
+        SetupPolygon(&PolygonList[j], poly);
+        StartNext[j] = StartHead[ytop];
+        StartHead[ytop] = static_cast<s16>(j);
+        if (yend < 192)
+        {
+            EndNext[j] = EndHead[yend];
+            EndHead[yend] = static_cast<s16>(j);
+        }
+        j++;
     }
 
-    RenderScanline(gpu, 0, j);
+    const int numWords = (j + 31) >> 5;
+
+    RenderScanline(gpu, 0, numWords);
 
     for (s32 y = 1; y < 192; y++)
     {
-        RenderScanline(gpu, y, j);
+        RenderScanline(gpu, y, numWords);
         ScanlineFinalPass(gpu.GPU3D, y-1);
 
         if (threaded)
-            // Notify the main thread that we're done with a scanline.
-            Platform::Semaphore_Post(Sema_ScanlineCount);
+        {
+            // Publish completed scanline lock-free; wake the main thread only if it is waiting.
+            ScanlinesReady.store(y, std::memory_order_release);
+            int waiting = WaitingLine.load(std::memory_order_acquire);
+            if (waiting >= 0 && waiting < y)
+                Platform::Semaphore_Post(Sema_ScanlineCount);
+        }
     }
 
     ScanlineFinalPass(gpu.GPU3D, 191);
 
     if (threaded)
-        // If this renderer is threaded, notify the main thread that we're done with the frame.
-        Platform::Semaphore_Post(Sema_ScanlineCount);
+    {
+        ScanlinesReady.store(192, std::memory_order_release);
+        if (WaitingLine.load(std::memory_order_acquire) >= 0)
+            Platform::Semaphore_Post(Sema_ScanlineCount);
+    }
 }
 
 void SoftRenderer::VCount144(GPU& gpu)
@@ -1753,6 +1805,8 @@ void SoftRenderer::RenderFrame(GPU& gpu)
     if (RenderThreadRunning.load(std::memory_order_relaxed))
     {
         // "Render thread, you're up! Get moving."
+        ScanlinesReady.store(0, std::memory_order_release);
+        WaitingLine.store(-1, std::memory_order_relaxed);
         Platform::Semaphore_Post(Sema_RenderStart);
     }
     else if (!FrameIdentical)
@@ -1785,7 +1839,9 @@ void SoftRenderer::RenderThreadFunc(GPU& gpu)
         RenderThreadRendering = true;
         if (FrameIdentical)
         { // If no rendering is needed, just say we're done.
-            Platform::Semaphore_Post(Sema_ScanlineCount, 192);
+            ScanlinesReady.store(192, std::memory_order_release);
+            if (WaitingLine.load(std::memory_order_acquire) >= 0)
+                Platform::Semaphore_Post(Sema_ScanlineCount);
         }
         else
         {
@@ -1806,10 +1862,16 @@ u32* SoftRenderer::GetLine(int line)
     if (RenderThreadRunning.load(std::memory_order_relaxed))
     {
         if (line < 192)
-            // We need a scanline, so let's wait for the render thread to finish it.
-            // (both threads process scanlines from top-to-bottom,
-            // so we don't need to wait for a specific row)
-            Platform::Semaphore_Wait(Sema_ScanlineCount);
+        {
+            while (ScanlinesReady.load(std::memory_order_acquire) <= line)
+            {
+                WaitingLine.store(line, std::memory_order_release);
+                if (ScanlinesReady.load(std::memory_order_acquire) > line)
+                    break;
+                Platform::Semaphore_Wait(Sema_ScanlineCount);
+            }
+            WaitingLine.store(-1, std::memory_order_relaxed);
+        }
     }
 
     return &ColorBuffer[(line * ScanlineWidth) + FirstPixelOffset];

@@ -148,11 +148,23 @@ private:
             }
             else
             {
-                // linear interpolation
+                // linear interpolation (use 32-bit division when the product fits in s32
+                // to avoid slow 64-bit software division helpers on ARM32)
                 if (y0 < y1)
-                    return y0 + (s64)(y1-y0) * x / xdiff;
+                {
+                    s32 diff = y1 - y0;
+                    if (xdiff > 0 && x >= 0 && diff < 0x8000 && x < 0x10000)
+                        return y0 + (diff * x) / xdiff;
+                    return y0 + (s64)diff * x / xdiff;
+                }
                 else
-                    return y1 + (s64)(y0-y1) * (xdiff - x) / xdiff;
+                {
+                    s32 diff = y0 - y1;
+                    s32 rem = xdiff - x;
+                    if (xdiff > 0 && rem >= 0 && diff < 0x8000 && rem < 0x10000)
+                        return y1 + (diff * rem) / xdiff;
+                    return y1 + (s64)diff * rem / xdiff;
+                }
             }
         }
 
@@ -446,7 +458,7 @@ private:
     void SetupPolygon(RendererPolygon* rp, Polygon* polygon) const;
     void RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon* rp, s32 y);
     void RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s32 y);
-    void RenderScanline(const GPU& gpu, s32 y, int npolys);
+    void RenderScanline(const GPU& gpu, s32 y, int numWords);
     u32 CalculateFogDensity(const GPU3D& gpu3d, u32 pixeladdr) const;
     void ScanlineFinalPass(const GPU3D& gpu3d, s32 y);
     void ClearBuffers(const GPU& gpu);
@@ -501,5 +513,17 @@ private:
     // Used to allow the main thread to read some scanlines
     // before (the 3D portion of) the entire frame is rasterized.
     Platform::Semaphore* Sema_ScanlineCount;
+
+    // Lock-free scanline streaming progress counters (avoids per-scanline kernel
+    // waits when the 3D render thread is already ahead of the 2D compositor).
+    std::atomic<int> ScanlinesReady{0};
+    std::atomic<int> WaitingLine{-1};
+
+    // Per-scanline active-polygon buckets and bitmask for O(active) streaming.
+    s16 StartHead[192];
+    s16 EndHead[192];
+    s16 StartNext[2048];
+    s16 EndNext[2048];
+    u32 ActiveMask[64];
 };
 }
