@@ -13,6 +13,7 @@
 #include "GPU3D_Soft.h"
 #include "SPU.h"
 #include "BridgeState.h"
+#include "D3D11Presenter.h"
 #ifdef JIT_ENABLED
 #include "ARMJIT_Global.h"
 #endif
@@ -28,6 +29,7 @@ namespace
 {
 std::unique_ptr<NDS> g_nds;
 std::mutex g_audioMutex;
+D3D11Presenter g_gpuPresenter;
 unsigned long long g_frames = 0;
 int g_audioSampleRate = 48000;
 int g_audioInterpolation = 0; // 0=None, 1=Linear, 2=Cosine, 3=Cubic, 4=SNESGaussian
@@ -287,6 +289,32 @@ __declspec(dllexport) void mel_copy_frame(uint32_t* dst)
     else memset(dst, 0, screenPixels * sizeof(uint32_t));
     if (bottom) memcpy(dst + screenPixels, bottom.get(), screenPixels * sizeof(uint32_t));
     else memset(dst + screenPixels, 0, screenPixels * sizeof(uint32_t));
+}
+
+__declspec(dllexport) int mel_gpu_init(void* swapChainPanel)
+{
+    bool ok = g_gpuPresenter.Init(static_cast<IUnknown*>(swapChainPanel));
+    Platform::Log(ok ? Platform::Info : Platform::Warn,
+        "gpu: Direct3D 11 presenter init %s", ok ? "succeeded" : "failed");
+    return ok ? 1 : 0;
+}
+
+__declspec(dllexport) int mel_gpu_present()
+{
+    if (!g_gpuPresenter.IsInitialized())
+        return 0;
+    if (!g_nds)
+        return g_gpuPresenter.Present(nullptr, nullptr) ? 1 : 0;
+
+    int front = g_nds->GPU.FrontBuffer;
+    auto& top = g_nds->GPU.Framebuffer[front][0];
+    auto& bottom = g_nds->GPU.Framebuffer[front][1];
+    return g_gpuPresenter.Present(top.get(), bottom.get()) ? 1 : 0;
+}
+
+__declspec(dllexport) void mel_gpu_shutdown()
+{
+    g_gpuPresenter.Shutdown();
 }
 
 __declspec(dllexport) void mel_shutdown()

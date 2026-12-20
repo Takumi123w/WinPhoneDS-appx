@@ -17,6 +17,9 @@ namespace winphoneds
         private const string AppAudioLatencyMsKey = "app_audio_latency_ms";
         private const string AppAudioSampleRateKey = "app_audio_sample_rate";
         private const string AppAudioInterpKey = "app_audio_interpolation";
+        private const string AppRenderModeKey = "app_render_mode";
+        private const string RenderModeCpu = "cpu";
+        private const string RenderModeCpuGpu = "cpu_gpu";
         private const string AudioModeMss = "mss";
         private const string AudioModeGraph = "audiograph";
         private const int DefaultAudioLatencyMs = 50;
@@ -46,6 +49,7 @@ namespace winphoneds
             ApplyAudioLatencyUI(GetIntSetting(AppAudioLatencyMsKey, DefaultAudioLatencyMs));
             ApplyAudioSampleRateUI(GetIntSetting(AppAudioSampleRateKey, DefaultAudioSampleRate));
             ApplyAudioInterpUI(GetIntSetting(AppAudioInterpKey, DefaultAudioInterp));
+            ApplyRenderModeUI(GetStringSetting(AppRenderModeKey, RenderModeCpuGpu));
             isLoading = false;
         }
 
@@ -176,6 +180,23 @@ namespace winphoneds
                 interp = DefaultAudioInterp;
             ApplicationData.Current.LocalSettings.Values[AppAudioInterpKey] = interp;
             ApplyAudioInterpUI(interp);
+        }
+
+        private void ApplyRenderModeUI(string mode)
+        {
+            bool useGpu = !string.Equals(mode, RenderModeCpu, StringComparison.OrdinalIgnoreCase);
+            SetOptionState(RenderCpuBorder, RenderCpuButton, !useGpu);
+            SetOptionState(RenderCpuGpuBorder, RenderCpuGpuButton, useGpu);
+        }
+
+        private void RenderModeButton_Click(object sender, RoutedEventArgs e)
+        {
+            var button = sender as FrameworkElement;
+            string mode = (button != null && button.Tag != null) ? button.Tag.ToString() : RenderModeCpuGpu;
+            if (!string.Equals(mode, RenderModeCpu, StringComparison.OrdinalIgnoreCase))
+                mode = RenderModeCpuGpu;
+            ApplicationData.Current.LocalSettings.Values[AppRenderModeKey] = mode;
+            ApplyRenderModeUI(mode);
         }
 
         private void BackButton_Click(object sender, RoutedEventArgs e)

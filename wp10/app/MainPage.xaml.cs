@@ -44,6 +44,15 @@ namespace winphoneds
         private static extern void mel_copy_frame([Out] uint[] dst);
 
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int mel_gpu_init(IntPtr swapChainPanel);
+
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int mel_gpu_present();
+
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void mel_gpu_shutdown();
+
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
         private static extern void mel_shutdown();
 
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -69,6 +78,9 @@ namespace winphoneds
         private const int ScreenHeight = 384;
         private const int AudioChunkFrames = 1024;
         private const int AudioSilenceFrames = 512;
+        private const string AppRenderModeKey = "app_render_mode";
+        private const string RenderModeCpu = "cpu";
+        private bool gpuPresenterActive;
 
         private readonly uint[] frame = new uint[ScreenWidth * ScreenHeight];
         private readonly byte[] frameBytes = new byte[ScreenWidth * ScreenHeight * 4];
@@ -191,6 +203,7 @@ namespace winphoneds
                 {
                     RomIconBorder.Visibility = Visibility.Collapsed;
                 }
+                InitRenderPresenter();
                 StartAudio();
                 StatusText.Text = source.Name;
                 running = true;
@@ -227,7 +240,7 @@ namespace winphoneds
             try
             {
                 mel_run_frame();
-                if (drawFrame)
+                if (drawFrame && !gpuPresenterActive)
                     mel_copy_frame(frame);
             }
             catch (Exception ex)
@@ -240,13 +253,19 @@ namespace winphoneds
 
             if (drawFrame)
             {
-                Buffer.BlockCopy(frame, 0, frameBytes, 0, frameBytes.Length);
-                using (Stream stream = bitmap.PixelBuffer.AsStream())
+                if (gpuPresenterActive)
                 {
-                    stream.Seek(0, SeekOrigin.Begin);
-                    stream.Write(frameBytes, 0, frameBytes.Length);
+                    if (mel_gpu_present() == 0)
+                    {
+                        SwitchToCpuPresenter();
+                        mel_copy_frame(frame);
+                        PresentCpuFrame();
+                    }
                 }
-                bitmap.Invalidate();
+                else
+                {
+                    PresentCpuFrame();
+                }
             }
 
             if (frameskip == FrameskipDynamic)
@@ -258,6 +277,79 @@ namespace winphoneds
                 else if (drawFrame && elapsedMs < TargetFrameMs * 0.85 && dynamicSkip > 0)
                     dynamicSkip--;
             }
+        }
+
+        private void PresentCpuFrame()
+        {
+            Buffer.BlockCopy(frame, 0, frameBytes, 0, frameBytes.Length);
+            using (Stream stream = bitmap.PixelBuffer.AsStream())
+            {
+                stream.Seek(0, SeekOrigin.Begin);
+                stream.Write(frameBytes, 0, frameBytes.Length);
+            }
+            bitmap.Invalidate();
+        }
+
+        private void InitRenderPresenter()
+        {
+            bool wantGpu = true;
+            object val;
+            if (ApplicationData.Current.LocalSettings.Values.TryGetValue(AppRenderModeKey, out val) && val is string)
+                wantGpu = !string.Equals((string)val, RenderModeCpu, StringComparison.OrdinalIgnoreCase);
+
+            if (!wantGpu)
+            {
+                SwitchToCpuPresenter();
+                return;
+            }
+
+            Screen.Visibility = Visibility.Collapsed;
+            GpuScreen.Visibility = Visibility.Visible;
+            UpdateGpuScreenSize();
+
+            IntPtr panelPtr = IntPtr.Zero;
+            try
+            {
+                panelPtr = Marshal.GetIUnknownForObject(GpuScreen);
+                gpuPresenterActive = mel_gpu_init(panelPtr) != 0;
+            }
+            catch (Exception)
+            {
+                gpuPresenterActive = false;
+            }
+            finally
+            {
+                if (panelPtr != IntPtr.Zero)
+                    Marshal.Release(panelPtr);
+            }
+
+            if (!gpuPresenterActive)
+                SwitchToCpuPresenter();
+        }
+
+        private void SwitchToCpuPresenter()
+        {
+            gpuPresenterActive = false;
+            GpuScreen.Visibility = Visibility.Collapsed;
+            Screen.Visibility = Visibility.Visible;
+            try { mel_gpu_shutdown(); }
+            catch (Exception) { }
+        }
+
+        private void ScreenHost_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            UpdateGpuScreenSize();
+        }
+
+        private void UpdateGpuScreenSize()
+        {
+            double availW = ScreenHost.ActualWidth;
+            double availH = ScreenHost.ActualHeight;
+            if (availW <= 0 || availH <= 0) return;
+
+            double scale = Math.Min(availW / ScreenWidth, availH / ScreenHeight);
+            GpuScreen.Width = Math.Max(1, Math.Floor(ScreenWidth * scale));
+            GpuScreen.Height = Math.Max(1, Math.Floor(ScreenHeight * scale));
         }
 
         private void StopEmulation()
@@ -641,7 +733,8 @@ namespace winphoneds
 
         private void Screen_PointerPressed(object sender, PointerRoutedEventArgs e)
         {
-            Capture(Screen, e, true);
+            FrameworkElement target = gpuPresenterActive ? (FrameworkElement)GpuScreen : Screen;
+            Capture(target, e, true);
             SetTouch(e, 1);
         }
 
@@ -654,7 +747,8 @@ namespace winphoneds
 
         private void Screen_PointerReleased(object sender, PointerRoutedEventArgs e)
         {
-            Capture(Screen, e, false);
+            FrameworkElement target = gpuPresenterActive ? (FrameworkElement)GpuScreen : Screen;
+            Capture(target, e, false);
             try { mel_set_touch(0, 0, 0); }
             catch (Exception) { }
         }
@@ -663,14 +757,14 @@ namespace winphoneds
         {
             try
             {
-                // The Image uses Stretch=Uniform, so undo the letterboxing to get
-                // the pixel inside the 256x384 frame, then offset into the lower
-                // (touch) screen.
-                double scale = Math.Min(Screen.ActualWidth / ScreenWidth, Screen.ActualHeight / ScreenHeight);
+                FrameworkElement target = gpuPresenterActive ? (FrameworkElement)GpuScreen : Screen;
+                // Undo any letterboxing to get the pixel inside the 256x384 frame,
+                // then offset into the lower (touch) screen.
+                double scale = Math.Min(target.ActualWidth / ScreenWidth, target.ActualHeight / ScreenHeight);
                 if (scale <= 0) return;
-                var p = e.GetCurrentPoint(Screen).Position;
-                double offsetX = (Screen.ActualWidth - ScreenWidth * scale) / 2;
-                double offsetY = (Screen.ActualHeight - ScreenHeight * scale) / 2;
+                var p = e.GetCurrentPoint(target).Position;
+                double offsetX = (target.ActualWidth - ScreenWidth * scale) / 2;
+                double offsetY = (target.ActualHeight - ScreenHeight * scale) / 2;
                 int x = (int)((p.X - offsetX) / scale);
                 int y = (int)((p.Y - offsetY) / scale) - 192;
 
@@ -895,6 +989,8 @@ namespace winphoneds
             StopAudio();
             running = false;
             CompositionTarget.Rendering -= OnRendering;
+            try { mel_gpu_shutdown(); }
+            catch (Exception) { }
             mel_shutdown();
         }
     }

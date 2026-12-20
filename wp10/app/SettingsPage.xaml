@@ -185,6 +185,33 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
+
+                <TextBlock Text="GRAPHICS" FontSize="13" FontWeight="SemiBold"
+                           Foreground="#00ABA9" Margin="2,0,0,6"/>
+                <Border Background="#1A1A1A" BorderBrush="#2D2D2D" BorderThickness="1"
+                        CornerRadius="10" Padding="14,12" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="Rendering mode" FontSize="15" Foreground="#FFFFFF"
+                                   Margin="0,0,0,8"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Border x:Name="RenderCpuBorder" Background="#262626" CornerRadius="8"
+                                    Margin="0,0,8,0">
+                                <Button x:Name="RenderCpuButton" Content="CPU"
+                                        Tag="cpu" Click="RenderModeButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#FFFFFF" FontWeight="SemiBold"
+                                        Padding="14,8"/>
+                            </Border>
+                            <Border x:Name="RenderCpuGpuBorder" Background="#00ABA9" CornerRadius="8">
+                                <Button x:Name="RenderCpuGpuButton" Content="CPU + GPU (D3D11)"
+                                        Tag="cpu_gpu" Click="RenderModeButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#000000" FontWeight="SemiBold"
+                                        Padding="14,8"/>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
     </Grid>

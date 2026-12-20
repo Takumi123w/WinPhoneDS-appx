@@ -79,12 +79,20 @@
                       AudioCategory="GameEffects" Visibility="Collapsed"/>
 
         <!-- Both screens stacked: 256x192 top, then 256x192 bottom. Touching the
-             lower half of this image maps to the DS touchscreen. -->
-        <Image x:Name="Screen" Grid.Row="1" Stretch="Uniform"
-               PointerPressed="Screen_PointerPressed"
-               PointerMoved="Screen_PointerMoved"
-               PointerReleased="Screen_PointerReleased"
-               PointerCanceled="Screen_PointerReleased"/>
+             lower half maps to the DS touchscreen. -->
+        <Grid x:Name="ScreenHost" Grid.Row="1" SizeChanged="ScreenHost_SizeChanged">
+            <Image x:Name="Screen" Stretch="Uniform"
+                   PointerPressed="Screen_PointerPressed"
+                   PointerMoved="Screen_PointerMoved"
+                   PointerReleased="Screen_PointerReleased"
+                   PointerCanceled="Screen_PointerReleased"/>
+            <SwapChainPanel x:Name="GpuScreen" Visibility="Collapsed"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                            PointerPressed="Screen_PointerPressed"
+                            PointerMoved="Screen_PointerMoved"
+                            PointerReleased="Screen_PointerReleased"
+                            PointerCanceled="Screen_PointerReleased"/>
+        </Grid>
 
         <!-- Border, not Button: Button handles/captures pointer events internally
              and can cancel our press immediately. Border gives us clean press/release. -->
