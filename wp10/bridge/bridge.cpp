@@ -208,7 +208,9 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
     Platform::Log(Platform::Error, "boot: this DLL has no JIT backend compiled in");
 #endif
     auto nds = std::make_unique<NDS>(std::move(args), nullptr);
-    nds->GPU.SetRenderer3D(std::make_unique<SoftRenderer>());
+    auto renderer = std::make_unique<SoftRenderer>();
+    SoftRenderer* softPtr = renderer.get();
+    nds->GPU.SetRenderer3D(std::move(renderer));
     {
         std::lock_guard<std::mutex> lock(g_audioMutex);
         g_nds = std::move(nds);
@@ -219,6 +221,10 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
     // Match the Android frontend's boot order: reset the console before inserting
     // the cartridge, then set up direct boot and start.
     g_nds->Reset();
+    // Run the 3D software rasterizer on a dedicated worker thread so it overlaps
+    // with ARM9/ARM7/2D emulation on multi-core Windows 10 Mobile devices.
+    softPtr->SetThreaded(true, g_nds->GPU);
+    Platform::Log(Platform::Info, "boot: threaded 3D software renderer enabled");
 
     auto cart = NDSCart::ParseROM(std::move(data), static_cast<u32>(len), nullptr, std::move(cartargs));
     if (!cart)

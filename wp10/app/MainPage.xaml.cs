@@ -71,6 +71,7 @@ namespace winphoneds
         private const int AudioSilenceFrames = 512;
 
         private readonly uint[] frame = new uint[ScreenWidth * ScreenHeight];
+        private readonly byte[] frameBytes = new byte[ScreenWidth * ScreenHeight * 4];
         private readonly WriteableBitmap bitmap = new WriteableBitmap(ScreenWidth, ScreenHeight);
         private readonly short[] audioShorts = new short[AudioChunkFrames * 2];
         private readonly byte[] audioBytes = new byte[AudioChunkFrames * 4];
@@ -204,12 +205,11 @@ namespace winphoneds
                 return;
             }
 
-            byte[] bytes = new byte[frame.Length * 4];
-            Buffer.BlockCopy(frame, 0, bytes, 0, bytes.Length);
+            Buffer.BlockCopy(frame, 0, frameBytes, 0, frameBytes.Length);
             using (Stream stream = bitmap.PixelBuffer.AsStream())
             {
                 stream.Seek(0, SeekOrigin.Begin);
-                stream.Write(bytes, 0, bytes.Length);
+                stream.Write(frameBytes, 0, frameBytes.Length);
             }
             bitmap.Invalidate();
         }

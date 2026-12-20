@@ -32,3 +32,8 @@ target_compile_definitions(melonds_bridge PRIVATE MELONDS_UWP=1 WINAPI_FAMILY=WI
 target_link_libraries(melonds_bridge PRIVATE core WindowsApp.lib)
 # Required so the DLL can be loaded from inside a UWP app package.
 target_link_options(melonds_bridge PRIVATE "/APPCONTAINER")
+
+if (MSVC)
+    target_compile_options(core PRIVATE "$<$<CONFIG:Release>:/Oi;/Ot>")
+    target_compile_options(melonds_bridge PRIVATE "$<$<CONFIG:Release>:/Oi;/Ot>")
+endif()
