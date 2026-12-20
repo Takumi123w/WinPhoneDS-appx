@@ -525,10 +525,5 @@ private:
     s16 StartNext[2048];
     s16 EndNext[2048];
     u32 ActiveMask[64];
-
-    // Performance-adaptive 3D polygon culling state (driven by per-frame raster time).
-    int AdaptiveCullLevel = 0;
-    int SlowFrameStreak = 0;
-    int FastFrameStreak = 0;
 };
 }

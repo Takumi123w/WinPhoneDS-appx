@@ -20,7 +20,6 @@
 
 #include <algorithm>
 #include <bit>
-#include <chrono>
 #include <stdio.h>
 #include <string.h>
 #include "NDS.h"
@@ -127,9 +126,6 @@ void SoftRenderer::Reset(GPU& gpu)
     memset(AttrBuffer, 0, BufferSize * 2 * 4);
 
     PrevIsShadowMask = false;
-    AdaptiveCullLevel = 0;
-    SlowFrameStreak = 0;
-    FastFrameStreak = 0;
 
     SetupRenderThread(gpu);
     EnableRenderThread();
@@ -1736,19 +1732,6 @@ void SoftRenderer::ClearBuffers(const GPU& gpu)
 
 void SoftRenderer::RenderPolygons(const GPU& gpu, bool threaded, Polygon** polygons, int npolys)
 {
-    const auto renderStart = std::chrono::steady_clock::now();
-
-    static constexpr int kMinHeight[5]   = {    0,    2,    3,    5,    7 };
-    static constexpr int kMinWidth[5]    = {    0,    2,    3,    5,    7 };
-    static constexpr int kPolyBudget[5]  = { 2048, 1200,  750,  450,  260 };
-
-    const int cullLevel = AdaptiveCullLevel;
-    const int minHeight = kMinHeight[cullLevel];
-    const int minWidth = kMinWidth[cullLevel];
-    const int polyBudget = kPolyBudget[cullLevel];
-    const bool skipShadows = (cullLevel >= 1);
-    const bool skipSmallTrans = (cullLevel >= 2);
-
     std::fill_n(StartHead, 192, static_cast<s16>(-1));
     std::fill_n(EndHead, 192, static_cast<s16>(-1));
     memset(ActiveMask, 0, sizeof(ActiveMask));
@@ -1756,33 +1739,12 @@ void SoftRenderer::RenderPolygons(const GPU& gpu, bool threaded, Polygon** polyg
     int j = 0;
     for (int i = 0; i < npolys; i++)
     {
-        if (j >= polyBudget) break;
-
         Polygon* poly = polygons[i];
         if (poly->Degenerate) continue;
 
         s32 ytop = std::max<s32>(0, poly->YTop);
         s32 yend = (poly->YBottom == poly->YTop) ? (ytop + 1) : poly->YBottom;
         if (ytop >= 192 || yend <= ytop) continue;
-
-        if (cullLevel > 0)
-        {
-            if (skipShadows && (poly->IsShadowMask || poly->IsShadow)) continue;
-
-            const s32 height = yend - ytop;
-            if (height < minHeight) continue;
-            if (skipSmallTrans && poly->Translucent && height <= 5) continue;
-
-            s32 xmin = poly->Vertices[0]->FinalPosition[0];
-            s32 xmax = xmin;
-            for (u32 v = 1; v < poly->NumVertices; v++)
-            {
-                s32 vx = poly->Vertices[v]->FinalPosition[0];
-                if (vx < xmin) xmin = vx;
-                if (vx > xmax) xmax = vx;
-            }
-            if (xmax < 0 || xmin >= 256 || (xmax - xmin) < minWidth) continue;
-        }
 
         SetupPolygon(&PolygonList[j], poly);
         StartNext[j] = StartHead[ytop];
@@ -1821,40 +1783,6 @@ void SoftRenderer::RenderPolygons(const GPU& gpu, bool threaded, Polygon** polyg
         ScanlinesReady.store(192, std::memory_order_release);
         if (WaitingLine.load(std::memory_order_acquire) >= 0)
             Platform::Semaphore_Post(Sema_ScanlineCount);
-    }
-
-    // Update adaptive 3D culling level from measured raster time (ms) with hysteresis.
-    const double renderMs = std::chrono::duration<double, std::milli>(
-        std::chrono::steady_clock::now() - renderStart).count();
-
-    if (renderMs > 18.0)
-    {
-        if (AdaptiveCullLevel < 4) AdaptiveCullLevel++;
-        SlowFrameStreak = 0;
-        FastFrameStreak = 0;
-    }
-    else if (renderMs > 12.0)
-    {
-        FastFrameStreak = 0;
-        if (++SlowFrameStreak >= 2)
-        {
-            if (AdaptiveCullLevel < 4) AdaptiveCullLevel++;
-            SlowFrameStreak = 0;
-        }
-    }
-    else if (renderMs < 6.5)
-    {
-        SlowFrameStreak = 0;
-        if (++FastFrameStreak >= 4)
-        {
-            if (AdaptiveCullLevel > 0) AdaptiveCullLevel--;
-            FastFrameStreak = 0;
-        }
-    }
-    else
-    {
-        SlowFrameStreak = 0;
-        FastFrameStreak = 0;
     }
 }
 
