@@ -519,11 +519,12 @@ private:
     std::atomic<int> ScanlinesReady{0};
     std::atomic<int> WaitingLine{-1};
 
-    // Per-scanline active-polygon buckets and bitmask for O(active) streaming.
+    // Per-scanline active-polygon buckets and two-level bitmask for O(active) area streaming.
     s16 StartHead[192];
     s16 EndHead[192];
     s16 StartNext[2048];
     s16 EndNext[2048];
     u32 ActiveMask[64];
+    u64 ActiveGroupMask = 0;
 };
 }
