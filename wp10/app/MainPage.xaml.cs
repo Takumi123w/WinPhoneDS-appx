@@ -87,8 +87,13 @@ namespace winphoneds
         private bool running;
         private bool navigatingAway;
         private string currentRomKey;
-        private int frameskip;
+        private const int FrameskipDynamic = -1;
+        private const int MaxDynamicSkip = 4;
+        private const double TargetFrameMs = 1000.0 / 60.0;
+        private int frameskip = FrameskipDynamic;
+        private int dynamicSkip;
         private int frameCounter;
+        private readonly System.Diagnostics.Stopwatch frameWatch = new System.Diagnostics.Stopwatch();
         private const string RomKeypadPrefix = "rom_keypad_";
         private const string RomFrameskipPrefix = "rom_frameskip_";
         private const string AppShowKeypadDefaultKey = "app_show_keypad_default";
@@ -188,14 +193,18 @@ namespace winphoneds
         {
             if (!running) return;
 
-            bool drawFrame = (frameCounter % (frameskip + 1)) == 0;
+            int activeSkip = frameskip == FrameskipDynamic ? dynamicSkip : frameskip;
+            bool drawFrame = (frameCounter % (activeSkip + 1)) == 0;
             frameCounter++;
+
+            if (frameskip == FrameskipDynamic)
+                frameWatch.Restart();
 
             try
             {
                 mel_run_frame();
-                if (!drawFrame) return;
-                mel_copy_frame(frame);
+                if (drawFrame)
+                    mel_copy_frame(frame);
             }
             catch (Exception ex)
             {
@@ -205,13 +214,26 @@ namespace winphoneds
                 return;
             }
 
-            Buffer.BlockCopy(frame, 0, frameBytes, 0, frameBytes.Length);
-            using (Stream stream = bitmap.PixelBuffer.AsStream())
+            if (drawFrame)
             {
-                stream.Seek(0, SeekOrigin.Begin);
-                stream.Write(frameBytes, 0, frameBytes.Length);
+                Buffer.BlockCopy(frame, 0, frameBytes, 0, frameBytes.Length);
+                using (Stream stream = bitmap.PixelBuffer.AsStream())
+                {
+                    stream.Seek(0, SeekOrigin.Begin);
+                    stream.Write(frameBytes, 0, frameBytes.Length);
+                }
+                bitmap.Invalidate();
             }
-            bitmap.Invalidate();
+
+            if (frameskip == FrameskipDynamic)
+            {
+                frameWatch.Stop();
+                double elapsedMs = frameWatch.Elapsed.TotalMilliseconds;
+                if (elapsedMs > TargetFrameMs * 1.15 && dynamicSkip < MaxDynamicSkip)
+                    dynamicSkip++;
+                else if (drawFrame && elapsedMs < TargetFrameMs * 0.85 && dynamicSkip > 0)
+                    dynamicSkip--;
+            }
         }
 
         private void StopEmulation()
@@ -610,16 +632,16 @@ namespace winphoneds
 
         private static int LoadFrameskip(string romKey)
         {
-            if (string.IsNullOrEmpty(romKey)) return 0;
+            if (string.IsNullOrEmpty(romKey)) return FrameskipDynamic;
             object val;
             if (ApplicationData.Current.LocalSettings.Values.TryGetValue(RomFrameskipPrefix + romKey, out val) && val is int)
             {
                 int skip = (int)val;
-                if (skip < 0) return 0;
+                if (skip < FrameskipDynamic) return FrameskipDynamic;
                 if (skip > 4) return 4;
                 return skip;
             }
-            return 0;
+            return FrameskipDynamic;
         }
 
         private static void SaveFrameskip(string romKey, int value)
@@ -631,7 +653,9 @@ namespace winphoneds
         private void ApplyFrameskip(int value)
         {
             frameskip = value;
+            dynamicSkip = 0;
             frameCounter = 0;
+            FrameskipDynamicItem.IsChecked = value == FrameskipDynamic;
             Frameskip0Item.IsChecked = value == 0;
             Frameskip1Item.IsChecked = value == 1;
             Frameskip2Item.IsChecked = value == 2;
