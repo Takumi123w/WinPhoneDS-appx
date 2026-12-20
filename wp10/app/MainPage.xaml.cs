@@ -75,6 +75,14 @@ namespace winphoneds
         private readonly WriteableBitmap bitmap = new WriteableBitmap(ScreenWidth, ScreenHeight);
         private readonly short[] audioShorts = new short[AudioChunkFrames * 2];
         private readonly byte[] audioBytes = new byte[AudioChunkFrames * 4];
+        private readonly byte[][] mssChunkPool = new byte[][]
+        {
+            new byte[AudioChunkFrames * 4],
+            new byte[AudioChunkFrames * 4],
+            new byte[AudioChunkFrames * 4],
+            new byte[AudioChunkFrames * 4],
+        };
+        private int mssChunkIndex;
         private readonly short[] discardAudioShorts = new short[AudioChunkFrames * 2];
         private short[] graphAudioShorts = new short[4096 * 2];
         private short lastAudioL;
@@ -296,7 +304,7 @@ namespace winphoneds
                 audioTimestamp = TimeSpan.Zero;
                 lastAudioL = 0;
                 lastAudioR = 0;
-                int latencyMs = audioSyncEnabled ? LoadAudioLatencyMs() : Math.Min(LoadAudioLatencyMs(), 20);
+                int latencyMs = audioSyncEnabled ? LoadAudioLatencyMs() : Math.Max(LoadAudioLatencyMs(), 60);
 
                 var encoding = AudioEncodingProperties.CreatePcm(audioSampleRate, 2, 16);
                 var descriptor = new AudioStreamDescriptor(encoding);
@@ -392,7 +400,7 @@ namespace winphoneds
         private void TrimAudioBacklogForNonSync()
         {
             if (audioSyncEnabled || audioSyncMaxFrames <= 0) return;
-            int maxQueued = audioSyncMaxFrames * 2;
+            int maxQueued = Math.Max(audioSyncMaxFrames * 3, AudioChunkFrames * 4);
             for (int i = 0; i < 4; i++)
             {
                 int queued = mel_get_audio_size();
@@ -445,8 +453,8 @@ namespace winphoneds
                             outSamples[i] = graphAudioShorts[i] / 32768.0f;
                         for (int i = readSamples; i + 1 < count; i += 2)
                         {
-                            lastAudioL = (short)((lastAudioL * 7) >> 3);
-                            lastAudioR = (short)((lastAudioR * 7) >> 3);
+                            lastAudioL = (short)((lastAudioL * 15) >> 4);
+                            lastAudioR = (short)((lastAudioR * 15) >> 4);
                             outSamples[i] = lastAudioL / 32768.0f;
                             outSamples[i + 1] = lastAudioR / 32768.0f;
                         }
@@ -513,42 +521,57 @@ namespace winphoneds
             {
                 TrimAudioBacklogForNonSync();
 
-                int targetFrames = audioSyncEnabled ? AudioChunkFrames : 512;
-                int frames = mel_read_audio(audioShorts, targetFrames);
+                int targetFrames = AudioChunkFrames;
+                int readFrames = mel_read_audio(audioShorts, targetFrames);
+                int frames;
                 int byteCount;
-                if (frames > 0)
+
+                if (readFrames > 0)
                 {
-                    lastAudioL = audioShorts[(frames - 1) * 2];
-                    lastAudioR = audioShorts[(frames - 1) * 2 + 1];
-                    byteCount = frames * 4;
-                    Buffer.BlockCopy(audioShorts, 0, audioBytes, 0, byteCount);
-                }
-                else if (!audioSyncEnabled)
-                {
-                    // Short smooth decay avoids pops and recovers quickly when 3D dips.
-                    frames = 256;
-                    byteCount = frames * 4;
-                    for (int i = 0; i < frames; i++)
+                    lastAudioL = audioShorts[(readFrames - 1) * 2];
+                    lastAudioR = audioShorts[(readFrames - 1) * 2 + 1];
+                    if (readFrames < targetFrames)
                     {
-                        lastAudioL = (short)((lastAudioL * 7) >> 3);
-                        lastAudioR = (short)((lastAudioR * 7) >> 3);
-                        audioShorts[i * 2] = lastAudioL;
-                        audioShorts[i * 2 + 1] = lastAudioR;
+                        // Pad partial chunk with smooth decay so MediaStreamSample duration stays constant.
+                        for (int i = readFrames; i < targetFrames; i++)
+                        {
+                            lastAudioL = (short)((lastAudioL * 15) >> 4);
+                            lastAudioR = (short)((lastAudioR * 15) >> 4);
+                            audioShorts[i * 2] = lastAudioL;
+                            audioShorts[i * 2 + 1] = lastAudioR;
+                        }
                     }
+                    frames = targetFrames;
+                    byteCount = frames * 4;
                     Buffer.BlockCopy(audioShorts, 0, audioBytes, 0, byteCount);
                 }
                 else
                 {
-                    frames = AudioSilenceFrames;
+                    frames = audioSyncEnabled ? AudioSilenceFrames : AudioChunkFrames;
                     byteCount = frames * 4;
-                    Array.Clear(audioBytes, 0, byteCount);
+                    if (!audioSyncEnabled)
+                    {
+                        for (int i = 0; i < frames; i++)
+                        {
+                            lastAudioL = (short)((lastAudioL * 15) >> 4);
+                            lastAudioR = (short)((lastAudioR * 15) >> 4);
+                            audioShorts[i * 2] = lastAudioL;
+                            audioShorts[i * 2 + 1] = lastAudioR;
+                        }
+                        Buffer.BlockCopy(audioShorts, 0, audioBytes, 0, byteCount);
+                    }
+                    else
+                    {
+                        Array.Clear(audioBytes, 0, byteCount);
+                    }
                 }
 
-                // Copy into a dedicated buffer because MediaStreamSample retains the IBuffer asynchronously.
-                var chunk = new byte[byteCount];
+                // Rotate a fixed buffer pool to avoid GC allocations on every audio callback.
+                var chunk = mssChunkPool[mssChunkIndex];
+                mssChunkIndex = (mssChunkIndex + 1) & 3;
                 Buffer.BlockCopy(audioBytes, 0, chunk, 0, byteCount);
 
-                var sample = MediaStreamSample.CreateFromBuffer(chunk.AsBuffer(), audioTimestamp);
+                var sample = MediaStreamSample.CreateFromBuffer(chunk.AsBuffer(0, byteCount), audioTimestamp);
                 sample.Duration = TimeSpan.FromTicks((long)frames * TimeSpan.TicksPerSecond / audioSampleRate);
                 audioTimestamp += sample.Duration;
                 args.Request.Sample = sample;
