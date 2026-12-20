@@ -270,3 +270,5 @@ extern "C" void ARM_RestoreContext(u64* registers)
 }
 
 }
+
+#endif // defined(JIT_ENABLED) && (defined(_M_ARM) || defined(__arm__))
