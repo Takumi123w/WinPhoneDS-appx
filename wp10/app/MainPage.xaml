@@ -43,6 +43,10 @@
                                               Text="Show keypad"
                                               IsChecked="True"
                                               Click="KeypadToggleItem_Click"/>
+                        <ToggleMenuFlyoutItem x:Name="PerfOverlayToggleItem"
+                                              Text="Show perf overlay"
+                                              IsChecked="True"
+                                              Click="PerfOverlayToggleItem_Click"/>
                         <MenuFlyoutSubItem Text="Frameskip">
                             <ToggleMenuFlyoutItem x:Name="FrameskipDynamicItem" Text="Dynamic" Tag="-1"
                                                   IsChecked="True" Click="FrameskipItem_Click"/>
@@ -92,6 +96,16 @@
                             PointerMoved="Screen_PointerMoved"
                             PointerReleased="Screen_PointerReleased"
                             PointerCanceled="Screen_PointerReleased"/>
+            <Border x:Name="PerfOverlay"
+                    HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Margin="0,6,6,0" Padding="8,4"
+                    Background="#B0000000" BorderBrush="#4000ABA9" BorderThickness="1"
+                    CornerRadius="6" IsHitTestVisible="False">
+                <TextBlock x:Name="PerfOverlayText"
+                           Text="CPU --  GPU --  FPS --"
+                           FontFamily="Consolas" FontSize="11"
+                           Foreground="#E6FFFFFF" LineHeight="14"/>
+            </Border>
         </Grid>
 
         <!-- Border, not Button: Button handles/captures pointer events internally

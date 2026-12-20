@@ -80,7 +80,16 @@ namespace winphoneds
         private const int AudioSilenceFrames = 512;
         private const string AppRenderModeKey = "app_render_mode";
         private const string RenderModeCpu = "cpu";
+        private const string AppPerfOverlayKey = "app_perf_overlay";
         private bool gpuPresenterActive;
+        private bool perfOverlayEnabled = true;
+        private readonly System.Diagnostics.Stopwatch perfWatch = new System.Diagnostics.Stopwatch();
+        private readonly System.Diagnostics.Stopwatch perfSampleWatch = new System.Diagnostics.Stopwatch();
+        private long perfLastReportTicks;
+        private int perfFramesInWindow;
+        private int perfDrawnInWindow;
+        private double perfCpuMsAccum;
+        private double perfGpuMsAccum;
 
         private readonly uint[] frame = new uint[ScreenWidth * ScreenHeight];
         private readonly byte[] frameBytes = new byte[ScreenWidth * ScreenHeight * 4];
@@ -204,6 +213,13 @@ namespace winphoneds
                     RomIconBorder.Visibility = Visibility.Collapsed;
                 }
                 InitRenderPresenter();
+                ApplyPerfOverlayVisibility(GetAppBoolSetting(AppPerfOverlayKey, true));
+                perfSampleWatch.Restart();
+                perfLastReportTicks = perfSampleWatch.ElapsedTicks;
+                perfFramesInWindow = 0;
+                perfDrawnInWindow = 0;
+                perfCpuMsAccum = 0;
+                perfGpuMsAccum = 0;
                 StartAudio();
                 StatusText.Text = source.Name;
                 running = true;
@@ -237,6 +253,10 @@ namespace winphoneds
             if (frameskip == FrameskipDynamic)
                 frameWatch.Restart();
 
+            bool measurePerf = perfOverlayEnabled;
+            if (measurePerf)
+                perfWatch.Restart();
+
             try
             {
                 mel_run_frame();
@@ -251,8 +271,18 @@ namespace winphoneds
                 return;
             }
 
+            if (measurePerf)
+            {
+                perfWatch.Stop();
+                perfCpuMsAccum += perfWatch.Elapsed.TotalMilliseconds;
+                perfFramesInWindow++;
+            }
+
             if (drawFrame)
             {
+                if (measurePerf)
+                    perfWatch.Restart();
+
                 if (gpuPresenterActive)
                 {
                     if (mel_gpu_present() == 0)
@@ -265,6 +295,38 @@ namespace winphoneds
                 else
                 {
                     PresentCpuFrame();
+                }
+
+                if (measurePerf)
+                {
+                    perfWatch.Stop();
+                    perfGpuMsAccum += perfWatch.Elapsed.TotalMilliseconds;
+                    perfDrawnInWindow++;
+                }
+            }
+
+            if (measurePerf)
+            {
+                long nowTicks = perfSampleWatch.ElapsedTicks;
+                double windowSec = (nowTicks - perfLastReportTicks) / (double)System.Diagnostics.Stopwatch.Frequency;
+                if (windowSec >= 0.5)
+                {
+                    double fps = perfFramesInWindow / windowSec;
+                    double avgCpuMs = perfFramesInWindow > 0 ? perfCpuMsAccum / perfFramesInWindow : 0;
+                    double cpuPct = Math.Min(999, (avgCpuMs / TargetFrameMs) * 100.0);
+                    double avgGpuMs = perfDrawnInWindow > 0 ? perfGpuMsAccum / perfDrawnInWindow : 0;
+                    double gpuPct = Math.Min(999, (avgGpuMs / TargetFrameMs) * 100.0);
+                    string mode = gpuPresenterActive ? "D3D11" : "SW";
+
+                    PerfOverlayText.Text = string.Format(
+                        "FPS {0:0} | FS {1}\nCPU {2:0.0}ms ({3:0}%)\nGPU {4:0.0}ms ({5:0}%) {6}",
+                        fps, activeSkip, avgCpuMs, cpuPct, avgGpuMs, gpuPct, mode);
+
+                    perfLastReportTicks = nowTicks;
+                    perfFramesInWindow = 0;
+                    perfDrawnInWindow = 0;
+                    perfCpuMsAccum = 0;
+                    perfGpuMsAccum = 0;
                 }
             }
 
@@ -350,6 +412,20 @@ namespace winphoneds
             double scale = Math.Min(availW / ScreenWidth, availH / ScreenHeight);
             GpuScreen.Width = Math.Max(1, Math.Floor(ScreenWidth * scale));
             GpuScreen.Height = Math.Max(1, Math.Floor(ScreenHeight * scale));
+        }
+
+        private void ApplyPerfOverlayVisibility(bool visible)
+        {
+            perfOverlayEnabled = visible;
+            PerfOverlay.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            PerfOverlayToggleItem.IsChecked = visible;
+        }
+
+        private void PerfOverlayToggleItem_Click(object sender, RoutedEventArgs e)
+        {
+            bool visible = PerfOverlayToggleItem.IsChecked;
+            ApplicationData.Current.LocalSettings.Values[AppPerfOverlayKey] = visible;
+            ApplyPerfOverlayVisibility(visible);
         }
 
         private void StopEmulation()
