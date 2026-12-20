@@ -755,26 +755,16 @@ void SoftRenderer::RenderShadowMaskScanline(const GPU3D& gpu3d, RendererPolygon*
     xstart = rp->XL;
     xend = rp->XR;
 
-    // right vertical edges are pushed 1px to the left as long as either:
-    // the left edge slope is not 0, or the span is not 0 pixels wide, and it is not at the leftmost pixel of the screen
-    if (rp->SlopeR.Increment==0 && (rp->SlopeL.Increment!=0 || xstart != xend) && (xend != 0))
-        xend--;
-
-    // Fast horizontal screen-area clip before expensive W/Z interpolation on ARM32.
-    s32 spanMin = (xstart <= xend) ? xstart : xend;
-    s32 spanMax = (xstart <= xend) ? xend : xstart;
-    if (spanMax < 0 || spanMin >= 256)
-    {
-        rp->XL = rp->SlopeL.Step();
-        rp->XR = rp->SlopeR.Step();
-        return;
-    }
-
     s32 wl = rp->SlopeL.Interp.Interpolate(polygon->FinalW[rp->CurVL], polygon->FinalW[rp->NextVL]);
     s32 wr = rp->SlopeR.Interp.Interpolate(polygon->FinalW[rp->CurVR], polygon->FinalW[rp->NextVR]);
 
     s32 zl = rp->SlopeL.Interp.InterpolateZ(polygon->FinalZ[rp->CurVL], polygon->FinalZ[rp->NextVL]);
     s32 zr = rp->SlopeR.Interp.InterpolateZ(polygon->FinalZ[rp->CurVR], polygon->FinalZ[rp->NextVR]);
+
+    // right vertical edges are pushed 1px to the left as long as either:
+    // the left edge slope is not 0, or the span is not 0 pixels wide, and it is not at the leftmost pixel of the screen
+    if (rp->SlopeR.Increment==0 && (rp->SlopeL.Increment!=0 || xstart != xend) && (xend != 0))
+        xend--;
 
     // if the left and right edges are swapped, render backwards.
     if (xstart > xend)
@@ -1007,26 +997,16 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
     xstart = rp->XL;
     xend = rp->XR;
 
-    // right vertical edges are pushed 1px to the left as long as either:
-    // the left edge slope is not 0, or the span is not 0 pixels wide, and it is not at the leftmost pixel of the screen
-    if (rp->SlopeR.Increment==0 && (rp->SlopeL.Increment!=0 || xstart != xend) && (xend != 0))
-        xend--;
-
-    // Fast horizontal screen-area clip before expensive W/Z interpolation on ARM32.
-    s32 spanMin = (xstart <= xend) ? xstart : xend;
-    s32 spanMax = (xstart <= xend) ? xend : xstart;
-    if (spanMax < 0 || spanMin >= 256)
-    {
-        rp->XL = rp->SlopeL.Step();
-        rp->XR = rp->SlopeR.Step();
-        return;
-    }
-
     s32 wl = rp->SlopeL.Interp.Interpolate(polygon->FinalW[rp->CurVL], polygon->FinalW[rp->NextVL]);
     s32 wr = rp->SlopeR.Interp.Interpolate(polygon->FinalW[rp->CurVR], polygon->FinalW[rp->NextVR]);
 
     s32 zl = rp->SlopeL.Interp.InterpolateZ(polygon->FinalZ[rp->CurVL], polygon->FinalZ[rp->NextVL]);
     s32 zr = rp->SlopeR.Interp.InterpolateZ(polygon->FinalZ[rp->CurVR], polygon->FinalZ[rp->NextVR]);
+
+    // right vertical edges are pushed 1px to the left as long as either:
+    // the left edge slope is not 0, or the span is not 0 pixels wide, and it is not at the leftmost pixel of the screen
+    if (rp->SlopeR.Increment==0 && (rp->SlopeL.Increment!=0 || xstart != xend) && (xend != 0))
+        xend--;
 
     // if the left and right edges are swapped, render backwards.
     // on hardware, swapped edges seem to break edge length calculation,
@@ -1433,28 +1413,14 @@ void SoftRenderer::RenderPolygonScanline(const GPU& gpu, RendererPolygon* rp, s3
 
 void SoftRenderer::RenderScanline(const GPU& gpu, s32 y, int numWords)
 {
-    (void)numWords;
     for (int idx = EndHead[y]; idx >= 0; idx = EndNext[idx])
-    {
-        int w = idx >> 5;
-        u32 next = ActiveMask[w] & ~(1u << (idx & 31));
-        ActiveMask[w] = next;
-        if (!next)
-            ActiveGroupMask &= ~(1ull << w);
-    }
+        ActiveMask[idx >> 5] &= ~(1u << (idx & 31));
 
     for (int idx = StartHead[y]; idx >= 0; idx = StartNext[idx])
-    {
-        int w = idx >> 5;
-        ActiveMask[w] |= (1u << (idx & 31));
-        ActiveGroupMask |= (1ull << w);
-    }
+        ActiveMask[idx >> 5] |= (1u << (idx & 31));
 
-    u64 groupMask = ActiveGroupMask;
-    while (groupMask)
+    for (int w = 0; w < numWords; w++)
     {
-        int w = std::countr_zero(groupMask);
-        groupMask &= groupMask - 1;
         u32 mask = ActiveMask[w];
         while (mask)
         {
@@ -1769,7 +1735,6 @@ void SoftRenderer::RenderPolygons(const GPU& gpu, bool threaded, Polygon** polyg
     std::fill_n(StartHead, 192, static_cast<s16>(-1));
     std::fill_n(EndHead, 192, static_cast<s16>(-1));
     memset(ActiveMask, 0, sizeof(ActiveMask));
-    ActiveGroupMask = 0;
 
     int j = 0;
     for (int i = 0; i < npolys; i++)
@@ -1780,17 +1745,6 @@ void SoftRenderer::RenderPolygons(const GPU& gpu, bool threaded, Polygon** polyg
         s32 ytop = std::max<s32>(0, poly->YTop);
         s32 yend = (poly->YBottom == poly->YTop) ? (ytop + 1) : poly->YBottom;
         if (ytop >= 192 || yend <= ytop) continue;
-
-        // Horizontal screen-area culling: skip building/object polygons entirely off-screen left/right.
-        s32 xmin = poly->Vertices[0]->FinalPosition[0];
-        s32 xmax = xmin;
-        for (u32 v = 1; v < poly->NumVertices; v++)
-        {
-            s32 vx = poly->Vertices[v]->FinalPosition[0];
-            if (vx < xmin) xmin = vx;
-            if (vx > xmax) xmax = vx;
-        }
-        if (xmax < 0 || xmin >= 256) continue;
 
         SetupPolygon(&PolygonList[j], poly);
         StartNext[j] = StartHead[ytop];
