@@ -299,6 +299,11 @@ __declspec(dllexport) int mel_gpu_init(void* swapChainPanel)
     return ok ? 1 : 0;
 }
 
+__declspec(dllexport) void mel_gpu_set_size(float widthDip, float heightDip)
+{
+    g_gpuPresenter.SetPanelSize(widthDip, heightDip);
+}
+
 __declspec(dllexport) int mel_gpu_present()
 {
     if (!g_gpuPresenter.IsInitialized())

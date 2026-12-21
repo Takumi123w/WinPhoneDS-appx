@@ -47,6 +47,9 @@ namespace winphoneds
         private static extern int mel_gpu_init(IntPtr swapChainPanel);
 
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void mel_gpu_set_size(float widthDip, float heightDip);
+
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
         private static extern int mel_gpu_present();
 
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -387,6 +390,8 @@ namespace winphoneds
 
             if (!gpuPresenterActive)
                 SwitchToCpuPresenter();
+            else
+                UpdateGpuScreenSize();
         }
 
         private void SwitchToCpuPresenter()
@@ -410,8 +415,16 @@ namespace winphoneds
             if (availW <= 0 || availH <= 0) return;
 
             double scale = Math.Min(availW / ScreenWidth, availH / ScreenHeight);
-            GpuScreen.Width = Math.Max(1, Math.Floor(ScreenWidth * scale));
-            GpuScreen.Height = Math.Max(1, Math.Floor(ScreenHeight * scale));
+            double w = Math.Max(1, Math.Floor(ScreenWidth * scale));
+            double h = Math.Max(1, Math.Floor(ScreenHeight * scale));
+            GpuScreen.Width = w;
+            GpuScreen.Height = h;
+
+            if (gpuPresenterActive)
+            {
+                try { mel_gpu_set_size((float)w, (float)h); }
+                catch (Exception) { }
+            }
         }
 
         private void ApplyPerfOverlayVisibility(bool visible)
@@ -834,15 +847,29 @@ namespace winphoneds
             try
             {
                 FrameworkElement target = gpuPresenterActive ? (FrameworkElement)GpuScreen : Screen;
-                // Undo any letterboxing to get the pixel inside the 256x384 frame,
-                // then offset into the lower (touch) screen.
-                double scale = Math.Min(target.ActualWidth / ScreenWidth, target.ActualHeight / ScreenHeight);
-                if (scale <= 0) return;
+                double w = target.ActualWidth;
+                double h = target.ActualHeight;
+                if (w <= 0 || h <= 0) return;
+
                 var p = e.GetCurrentPoint(target).Position;
-                double offsetX = (target.ActualWidth - ScreenWidth * scale) / 2;
-                double offsetY = (target.ActualHeight - ScreenHeight * scale) / 2;
-                int x = (int)((p.X - offsetX) / scale);
-                int y = (int)((p.Y - offsetY) / scale) - 192;
+                int x, y;
+                if (gpuPresenterActive)
+                {
+                    // GpuScreen's swap chain is scaled directly to fill (w, h) in DIPs.
+                    x = (int)(p.X * ScreenWidth / w);
+                    y = (int)(p.Y * ScreenHeight / h) - 192;
+                }
+                else
+                {
+                    // Undo any letterboxing on the Stretch="Uniform" Image to get the pixel
+                    // inside the 256x384 frame, then offset into the lower (touch) screen.
+                    double scale = Math.Min(w / ScreenWidth, h / ScreenHeight);
+                    if (scale <= 0) return;
+                    double offsetX = (w - ScreenWidth * scale) / 2;
+                    double offsetY = (h - ScreenHeight * scale) / 2;
+                    x = (int)((p.X - offsetX) / scale);
+                    y = (int)((p.Y - offsetY) / scale) - 192;
+                }
 
                 if (x >= 0 && x < 256 && y >= 0 && y < 192)
                     mel_set_touch(x, y, pressed);

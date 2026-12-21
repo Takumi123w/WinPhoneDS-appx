@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <d3d11.h>
-#include <dxgi1_2.h>
+#include <dxgi1_3.h>
 #include <windows.ui.xaml.media.dxinterop.h>
 #include <wrl/client.h>
 
@@ -124,8 +124,19 @@ public:
             return false;
         }
 
+        m_swapChain.As(&m_swapChain2);
         m_initialized = true;
+        ApplyMatrixTransform();
         return true;
+    }
+
+    void SetPanelSize(float widthDip, float heightDip)
+    {
+        if (widthDip <= 0.0f || heightDip <= 0.0f)
+            return;
+        m_panelWidthDip = widthDip;
+        m_panelHeightDip = heightDip;
+        ApplyMatrixTransform();
     }
 
     bool Present(const uint32_t* top, const uint32_t* bottom)
@@ -177,6 +188,7 @@ public:
             m_panelNative->SetSwapChain(nullptr);
         m_staging.Reset();
         m_backBuffer.Reset();
+        m_swapChain2.Reset();
         m_swapChain.Reset();
         m_context.Reset();
         m_device.Reset();
@@ -187,11 +199,25 @@ public:
     bool IsInitialized() const { return m_initialized; }
 
 private:
+    void ApplyMatrixTransform()
+    {
+        if (!m_initialized || !m_swapChain2 || m_panelWidthDip <= 0.0f || m_panelHeightDip <= 0.0f)
+            return;
+
+        DXGI_MATRIX_3X2_F scale = {};
+        scale._11 = m_panelWidthDip / static_cast<float>(Width);
+        scale._22 = m_panelHeightDip / static_cast<float>(Height);
+        m_swapChain2->SetMatrixTransform(&scale);
+    }
+
     bool m_initialized = false;
+    float m_panelWidthDip = 0.0f;
+    float m_panelHeightDip = 0.0f;
     Microsoft::WRL::ComPtr<ISwapChainPanelNative> m_panelNative;
     Microsoft::WRL::ComPtr<ID3D11Device> m_device;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> m_context;
     Microsoft::WRL::ComPtr<IDXGISwapChain1> m_swapChain;
+    Microsoft::WRL::ComPtr<IDXGISwapChain2> m_swapChain2;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_backBuffer;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_staging;
 };
