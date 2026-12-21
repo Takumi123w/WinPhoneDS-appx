@@ -1,7 +1,14 @@
 #include "ARMJIT_Global.h"
 #include "ARMJIT_Memory.h"
+#include "Platform.h"
 
 #ifdef _WIN32
+#if defined(MELONDS_UWP)
+#ifdef _WIN32_WINNT
+#undef _WIN32_WINNT
+#endif
+#define _WIN32_WINNT 0x0A00
+#endif
 #include <windows.h>
 #else
 #include <sys/mman.h>
@@ -15,6 +22,10 @@
 
 #if defined(_WIN32) && defined(MELONDS_UWP)
 #include <vector>
+extern "C" {
+    WINBASEAPI PVOID WINAPI VirtualAllocFromApp(PVOID BaseAddress, SIZE_T Size, ULONG AllocationType, ULONG Protection);
+    WINBASEAPI BOOL WINAPI VirtualProtectFromApp(PVOID Address, SIZE_T Size, ULONG NewProtection, PULONG OldProtection);
+}
 #endif
 
 namespace melonDS
@@ -29,7 +40,7 @@ std::mutex globalMutex;
 // UWP cannot make the static data section executable. Code slices come from
 // CreateFileMappingFromApp, which only grants executable protection when the
 // package declares the codeGeneration capability.
-struct CodeMapping { void* Ptr; HANDLE Mapping; };
+struct CodeMapping { void* Ptr; HANDLE Mapping; bool IsVirtualAlloc; };
 static std::vector<CodeMapping> CodeMappings;
 static bool CodeGenAvailable = false;
 
@@ -82,21 +93,49 @@ void* AllocateCodeMem()
 
     // allocate
 #if defined(_WIN32) && defined(MELONDS_UWP)
+    // Primary path: VirtualAllocFromApp (RW) + VirtualProtectFromApp (RWX).
+    // This is the standard UWP codeGeneration path on Windows 10 Mobile.
+    void* vptr = VirtualAllocFromApp(nullptr, CodeMemorySliceSize,
+        MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    if (vptr)
+    {
+        ULONG oldProt = 0;
+        if (VirtualProtectFromApp(vptr, CodeMemorySliceSize, PAGE_EXECUTE_READWRITE, &oldProt))
+        {
+            Platform::Log(Platform::Info, "UWP JIT: VirtualAllocFromApp+VirtualProtectFromApp RWX succeeded (%zu MB)",
+                CodeMemorySliceSize / (1024 * 1024));
+            CodeMappings.push_back({vptr, nullptr, true});
+            CodeGenAvailable = true;
+            return vptr;
+        }
+        Platform::Log(Platform::Warn, "UWP JIT: VirtualProtectFromApp(RWX) failed (%lu)", GetLastError());
+        VirtualFree(vptr, 0, MEM_RELEASE);
+    }
+    else
+    {
+        Platform::Log(Platform::Warn, "UWP JIT: VirtualAllocFromApp failed (%lu)", GetLastError());
+    }
+
+    // Fallback path: CreateFileMappingFromApp + MapViewOfFileFromApp.
     HANDLE mapping = CreateFileMappingFromApp(INVALID_HANDLE_VALUE, nullptr,
         PAGE_EXECUTE_READWRITE, CodeMemorySliceSize, nullptr);
     if (!mapping)
     {
-        printf("UWP JIT: CreateFileMappingFromApp failed (%lu), falling back to interpreter\n", GetLastError());
+        Platform::Log(Platform::Warn, "UWP JIT: CreateFileMappingFromApp failed (%lu), falling back to interpreter",
+            GetLastError());
         return nullptr;
     }
-    void* ptr = MapViewOfFileFromApp(mapping, FILE_MAP_ALL_ACCESS | FILE_MAP_EXECUTE, 0, CodeMemorySliceSize);
+    void* ptr = MapViewOfFileFromApp(mapping, FILE_MAP_READ | FILE_MAP_WRITE | FILE_MAP_EXECUTE, 0, CodeMemorySliceSize);
     if (!ptr)
     {
-        printf("UWP JIT: MapViewOfFileFromApp failed (%lu), falling back to interpreter\n", GetLastError());
+        Platform::Log(Platform::Warn, "UWP JIT: MapViewOfFileFromApp failed (%lu), falling back to interpreter",
+            GetLastError());
         CloseHandle(mapping);
         return nullptr;
     }
-    CodeMappings.push_back({ptr, mapping});
+    Platform::Log(Platform::Info, "UWP JIT: CreateFileMappingFromApp+MapViewOfFileFromApp RWX succeeded (%zu MB)",
+        CodeMemorySliceSize / (1024 * 1024));
+    CodeMappings.push_back({ptr, mapping, false});
     CodeGenAvailable = true;
     return ptr;
 #elif defined(_WIN32)
@@ -120,8 +159,15 @@ void FreeCodeMem(void* codeMem)
     {
         if (it->Ptr == codeMem)
         {
-            UnmapViewOfFile(codeMem);
-            CloseHandle(it->Mapping);
+            if (it->IsVirtualAlloc)
+            {
+                VirtualFree(codeMem, 0, MEM_RELEASE);
+            }
+            else
+            {
+                UnmapViewOfFile(codeMem);
+                CloseHandle(it->Mapping);
+            }
             CodeMappings.erase(it);
             return;
         }

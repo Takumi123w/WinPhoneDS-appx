@@ -37,7 +37,7 @@ struct A32Instr
     u8 Cond;
 };
 
-extern "C" void A32_ExecOne(ARM* cpu, const A32Instr* info);
+extern "C" int A32_ExecOne(ARM* cpu, const A32Instr* info);
 
 class Compiler
 {
