@@ -26,6 +26,16 @@ namespace melonDS
 // Returns 1 to continue executing the block, or 0 to exit early (branch/mode switch).
 extern "C" int A32_ExecOne(ARM* cpu, const A32Instr* info)
 {
+    static u32 s_traceCount = 0;
+    const bool traceOn = s_traceCount < 240;
+    if (traceOn)
+    {
+        ++s_traceCount;
+        Platform::Log(Platform::Info, "TRACE #%u addr=%08X instr=%08X thumb=%u kind=%u cond=%u cycles=%d next=%08X",
+            s_traceCount, info->Addr, info->Instr, info->Thumb, info->Kind, info->Cond,
+            info->CodeCycles, info->NextInstr);
+    }
+
     const u32 expectedPC = info->Addr + (info->Thumb ? 4 : 8);
     cpu->R[15] = expectedPC;
     cpu->CurInstr = info->Instr;
@@ -53,10 +63,15 @@ extern "C" int A32_ExecOne(ARM* cpu, const A32Instr* info)
         cpu->AddCycles_C();
     }
 
+    if (traceOn)
+        Platform::Log(Platform::Info, "  -> pc=%08X cpsr=%08X stop=%08X R0=%08X R1=%08X R14=%08X",
+            cpu->R[15], cpu->CPSR, cpu->StopExecution, cpu->R[0], cpu->R[1], cpu->R[14]);
+
     const bool nowThumb = (cpu->CPSR & 0x20) != 0;
-    if (cpu->R[15] != expectedPC || nowThumb != (info->Thumb != 0) || cpu->StopExecution)
-        return 0;
-    return 1;
+    bool cont = cpu->R[15] == expectedPC && nowThumb == (info->Thumb != 0) && !cpu->StopExecution;
+    if (traceOn)
+        Platform::Log(Platform::Info, "  <= cont=%d expectedPC=%08X", cont ? 1 : 0, expectedPC);
+    return cont ? 1 : 0;
 }
 
 namespace
