@@ -186,6 +186,10 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
         .OutputSampleRate = static_cast<double>(g_audioSampleRate),
     };
 #ifdef JIT_ENABLED
+    // A/B diagnostic: force the interpreter so the same build can be compared
+    // against JIT on device. Remove before shipping.
+    g_jitEnabled = false;
+    args.JIT = std::nullopt;
     // Always use JIT, but verify the AppContainer granted an executable mapping.
     // If it didn't, fall back to the interpreter rather than crashing on a
     // null code pointer.
