@@ -31,9 +31,9 @@ target_include_directories(melonds_bridge PRIVATE ${MELON_CORE_DIR}/src)
 target_compile_definitions(melonds_bridge PRIVATE MELONDS_UWP=1 WINAPI_FAMILY=WINAPI_FAMILY_APP NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(melonds_bridge PRIVATE core WindowsApp.lib d3d11.lib dxgi.lib)
 # Required so the DLL can be loaded from inside a UWP app package.
-target_link_options(melonds_bridge PRIVATE "/APPCONTAINER")
+target_link_options(melonds_bridge PRIVATE "/APPCONTAINER" "$<$<CONFIG:Release>:/LTCG>")
 
 if (MSVC)
-    target_compile_options(core PRIVATE "$<$<CONFIG:Release>:/Oi;/Ot>")
-    target_compile_options(melonds_bridge PRIVATE "$<$<CONFIG:Release>:/Oi;/Ot>")
+    target_compile_options(core PRIVATE "$<$<CONFIG:Release>:/Oi;/Ot;/GL;/fp:fast>")
+    target_compile_options(melonds_bridge PRIVATE "$<$<CONFIG:Release>:/Oi;/Ot;/GL;/fp:fast>")
 endif()

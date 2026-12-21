@@ -372,7 +372,7 @@ __declspec(dllexport) void mel_set_key(int key, int pressed)
     if (key < 0 || key > 11) return;
     if (pressed) g_keyMask &= ~(1u << key);
     else g_keyMask |= (1u << key);
-    Platform::Log(Platform::Info, "key %d %s -> mask %03X", key, pressed ? "down" : "up", g_keyMask);
+    Platform::Log(Platform::Debug, "key %d %s -> mask %03X", key, pressed ? "down" : "up", g_keyMask);
     if (g_nds) g_nds->SetKeyMask(g_keyMask);
 }
 

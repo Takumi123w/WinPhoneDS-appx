@@ -192,6 +192,8 @@ u64 FileWriteFormatted(FileHandle* file, const char* fmt, ...)
 
 void Log(LogLevel level, const char* fmt, ...)
 {
+    if (level == Debug) return;
+
     char msg[1024];
     va_list args;
     va_start(args, fmt);
