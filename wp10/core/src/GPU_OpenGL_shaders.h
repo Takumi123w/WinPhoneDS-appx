@@ -657,7 +657,7 @@ ivec4 GetFiltered2DPixel(int level)
     dst[15] = src[0];
 
     // Scale pixel
-    if (IsBlendingNeeded(blendResult) == true)
+)" R"(    if (IsBlendingNeeded(blendResult) == true)
     {
         float dist_01_04 = DistYCbCr(src[1], src[4]);
         float dist_03_08 = DistYCbCr(src[3], src[8]);

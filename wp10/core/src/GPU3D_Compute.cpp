@@ -620,7 +620,7 @@ struct Variant
     u16 Width, Height;
     u8 BlendMode;
 
-    bool operator==(const Variant& other)
+    bool operator==(const Variant& other) const
     {
         return Texture == other.Texture && Sampler == other.Sampler && BlendMode == other.BlendMode;
     }
