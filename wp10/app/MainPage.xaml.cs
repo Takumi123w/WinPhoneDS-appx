@@ -220,7 +220,7 @@ namespace winphoneds
                 {
                     RomIconBorder.Visibility = Visibility.Collapsed;
                 }
-                if (!InitRenderPresenter())
+                if (!await InitRenderPresenterAsync())
                 {
                     mel_shutdown();
                     return;
@@ -372,7 +372,7 @@ namespace winphoneds
             bitmap.Invalidate();
         }
 
-        private bool InitRenderPresenter()
+        private async System.Threading.Tasks.Task<bool> InitRenderPresenterAsync()
         {
             int renderMode = 1; // 0=CPU, 1=CPU+GPU (D3D11), 2=GPU (ANGLE)
             object val;
@@ -398,22 +398,20 @@ namespace winphoneds
 
             Screen.Visibility = Visibility.Collapsed;
             GpuScreen.Visibility = Visibility.Visible;
+
+            // ANGLE needs the SwapChainPanel laid out with a real size before
+            // eglCreateWindowSurface, otherwise it fails with EGL_BAD_NATIVE_WINDOW.
+            if (angleForced)
+                await WaitForGpuScreenLayoutAsync();
             UpdateGpuScreenSize();
 
-            IntPtr panelPtr = IntPtr.Zero;
-            try
+            gpuPresenterActive = TryInitGpuPresenter();
+            if (!gpuPresenterActive && angleForced)
             {
-                panelPtr = Marshal.GetIUnknownForObject(GpuScreen);
-                gpuPresenterActive = mel_gpu_init(panelPtr) != 0;
-            }
-            catch (Exception)
-            {
-                gpuPresenterActive = false;
-            }
-            finally
-            {
-                if (panelPtr != IntPtr.Zero)
-                    Marshal.Release(panelPtr);
+                // One retry after a short delay in case the panel was still settling.
+                await System.Threading.Tasks.Task.Delay(500);
+                UpdateGpuScreenSize();
+                gpuPresenterActive = TryInitGpuPresenter();
             }
 
             if (!gpuPresenterActive)
@@ -435,6 +433,44 @@ namespace winphoneds
                 UpdateGpuScreenSize();
             }
             return true;
+        }
+
+        private bool TryInitGpuPresenter()
+        {
+            IntPtr panelPtr = IntPtr.Zero;
+            try
+            {
+                panelPtr = Marshal.GetIUnknownForObject(GpuScreen);
+                return mel_gpu_init(panelPtr) != 0;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+            finally
+            {
+                if (panelPtr != IntPtr.Zero)
+                    Marshal.Release(panelPtr);
+            }
+        }
+
+        private async System.Threading.Tasks.Task WaitForGpuScreenLayoutAsync()
+        {
+            if (!GpuScreen.IsLoaded)
+            {
+                var loaded = new System.Threading.Tasks.TaskCompletionSource<bool>();
+                RoutedEventHandler onLoaded = null;
+                onLoaded = (s, e) => { GpuScreen.Loaded -= onLoaded; loaded.TrySetResult(true); };
+                GpuScreen.Loaded += onLoaded;
+                await loaded.Task;
+            }
+
+            // Wait one composition frame so ScreenHost has its final size.
+            var rendered = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            EventHandler<object> onRendering = null;
+            onRendering = (s, e) => { CompositionTarget.Rendering -= onRendering; rendered.TrySetResult(true); };
+            CompositionTarget.Rendering += onRendering;
+            await rendered.Task;
         }
 
         private void SwitchToCpuPresenter()
