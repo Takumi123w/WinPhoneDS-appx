@@ -202,11 +202,19 @@
                                         Foreground="#FFFFFF" FontWeight="SemiBold"
                                         Padding="14,8"/>
                             </Border>
-                            <Border x:Name="RenderCpuGpuBorder" Background="#00ABA9" CornerRadius="8">
+                            <Border x:Name="RenderCpuGpuBorder" Background="#00ABA9" CornerRadius="8"
+                                    Margin="0,0,8,0">
                                 <Button x:Name="RenderCpuGpuButton" Content="CPU + GPU (D3D11)"
                                         Tag="cpu_gpu" Click="RenderModeButton_Click"
                                         Background="Transparent" BorderThickness="0"
                                         Foreground="#000000" FontWeight="SemiBold"
+                                        Padding="14,8"/>
+                            </Border>
+                            <Border x:Name="RenderAngleBorder" Background="#262626" CornerRadius="8">
+                                <Button x:Name="RenderAngleButton" Content="GPU (ANGLE)"
+                                        Tag="angle" Click="RenderModeButton_Click"
+                                        Background="Transparent" BorderThickness="0"
+                                        Foreground="#FFFFFF" FontWeight="SemiBold"
                                         Padding="14,8"/>
                             </Border>
                         </StackPanel>

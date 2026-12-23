@@ -20,6 +20,7 @@ namespace winphoneds
         private const string AppRenderModeKey = "app_render_mode";
         private const string RenderModeCpu = "cpu";
         private const string RenderModeCpuGpu = "cpu_gpu";
+        private const string RenderModeAngle = "angle";
         private const string AudioModeMss = "mss";
         private const string AudioModeGraph = "audiograph";
         private const int DefaultAudioLatencyMs = 50;
@@ -184,16 +185,20 @@ namespace winphoneds
 
         private void ApplyRenderModeUI(string mode)
         {
-            bool useGpu = !string.Equals(mode, RenderModeCpu, StringComparison.OrdinalIgnoreCase);
-            SetOptionState(RenderCpuBorder, RenderCpuButton, !useGpu);
-            SetOptionState(RenderCpuGpuBorder, RenderCpuGpuButton, useGpu);
+            bool isCpu = string.Equals(mode, RenderModeCpu, StringComparison.OrdinalIgnoreCase);
+            bool isAngle = string.Equals(mode, RenderModeAngle, StringComparison.OrdinalIgnoreCase);
+            bool isD3D11 = !isCpu && !isAngle;
+            SetOptionState(RenderCpuBorder, RenderCpuButton, isCpu);
+            SetOptionState(RenderCpuGpuBorder, RenderCpuGpuButton, isD3D11);
+            SetOptionState(RenderAngleBorder, RenderAngleButton, isAngle);
         }
 
         private void RenderModeButton_Click(object sender, RoutedEventArgs e)
         {
             var button = sender as FrameworkElement;
             string mode = (button != null && button.Tag != null) ? button.Tag.ToString() : RenderModeCpuGpu;
-            if (!string.Equals(mode, RenderModeCpu, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(mode, RenderModeCpu, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(mode, RenderModeAngle, StringComparison.OrdinalIgnoreCase))
                 mode = RenderModeCpuGpu;
             ApplicationData.Current.LocalSettings.Values[AppRenderModeKey] = mode;
             ApplyRenderModeUI(mode);
