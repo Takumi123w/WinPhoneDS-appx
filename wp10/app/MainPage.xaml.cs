@@ -474,21 +474,20 @@ namespace winphoneds
 
         private async System.Threading.Tasks.Task WaitForGpuScreenLayoutAsync()
         {
-            if (!GpuScreen.IsLoaded)
+            // Do not use GpuScreen.IsLoaded: on this device it throws InvalidCastException
+            // (SwapChainPanel cannot be cast to IFrameworkElement7). Instead wait, one
+            // composition frame at a time, until the host has a real size (up to ~1 s).
+            for (int i = 0; i < 60; i++)
             {
-                var loaded = new System.Threading.Tasks.TaskCompletionSource<bool>();
-                RoutedEventHandler onLoaded = null;
-                onLoaded = (s, e) => { GpuScreen.Loaded -= onLoaded; loaded.TrySetResult(true); };
-                GpuScreen.Loaded += onLoaded;
-                await loaded.Task;
-            }
+                if (ScreenHost.ActualWidth > 0 && ScreenHost.ActualHeight > 0)
+                    return;
 
-            // Wait one composition frame so ScreenHost has its final size.
-            var rendered = new System.Threading.Tasks.TaskCompletionSource<bool>();
-            EventHandler<object> onRendering = null;
-            onRendering = (s, e) => { CompositionTarget.Rendering -= onRendering; rendered.TrySetResult(true); };
-            CompositionTarget.Rendering += onRendering;
-            await rendered.Task;
+                var rendered = new System.Threading.Tasks.TaskCompletionSource<bool>();
+                EventHandler<object> onRendering = null;
+                onRendering = (s, e) => { CompositionTarget.Rendering -= onRendering; rendered.TrySetResult(true); };
+                CompositionTarget.Rendering += onRendering;
+                await rendered.Task;
+            }
         }
 
         private void SwitchToCpuPresenter()
