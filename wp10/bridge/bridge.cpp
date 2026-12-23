@@ -352,24 +352,37 @@ __declspec(dllexport) int mel_gpu_init(void* swapChainPanel)
         if (ok)
         {
 #ifdef OGLRENDERER_ENABLED
-            // Upgrade an already-booted core to GLRenderer if possible.
-            if (g_nds && !g_glRendererActive && g_anglePresenter.MakeCurrent())
+            // ANGLE was explicitly selected, so the 3D renderer must be OpenGL too.
+            // Upgrade an already-booted core to GLRenderer; failure is an error.
+            if (g_nds && !g_glRendererActive)
             {
-                auto glRenderer = GLRenderer::New();
-                if (glRenderer)
+                bool upgraded = false;
+                if (g_anglePresenter.MakeCurrent())
                 {
-                    glRenderer->SetScaleFactor(1);
-                    glRenderer->SetBetterPolygons(false);
-                    g_nds->GPU.SetRenderer3D(std::move(glRenderer));
-                    g_glRendererActive = true;
-                    Platform::Log(Platform::Info, "gpu: switched active core to ANGLE GLRenderer");
+                    auto glRenderer = GLRenderer::New();
+                    if (glRenderer)
+                    {
+                        glRenderer->SetScaleFactor(1);
+                        glRenderer->SetBetterPolygons(false);
+                        g_nds->GPU.SetRenderer3D(std::move(glRenderer));
+                        g_glRendererActive = true;
+                        upgraded = true;
+                        Platform::Log(Platform::Info, "gpu: switched active core to ANGLE GLRenderer");
+                    }
+                }
+                if (!upgraded)
+                {
+                    Platform::Log(Platform::Error, "gpu: ANGLE selected but GLRenderer could not start");
+                    g_anglePresenter.Shutdown();
+                    return 0;
                 }
             }
 #endif
             return 1;
         }
-        // Fallback to D3D11 presenter if ANGLE failed to initialize.
-        g_renderMode = 1;
+        // ANGLE was explicitly selected: do not silently fall back to D3D11 or CPU.
+        Platform::Log(Platform::Error, "gpu: ANGLE selected but presenter failed to start");
+        return 0;
     }
 
     g_anglePresenter.Shutdown();

@@ -89,6 +89,7 @@ namespace winphoneds
         private const string RenderModeAngle = "angle";
         private const string AppPerfOverlayKey = "app_perf_overlay";
         private bool gpuPresenterActive;
+        private bool angleForced;
         private bool perfOverlayEnabled = true;
         private readonly System.Diagnostics.Stopwatch perfWatch = new System.Diagnostics.Stopwatch();
         private readonly System.Diagnostics.Stopwatch perfSampleWatch = new System.Diagnostics.Stopwatch();
@@ -219,7 +220,11 @@ namespace winphoneds
                 {
                     RomIconBorder.Visibility = Visibility.Collapsed;
                 }
-                InitRenderPresenter();
+                if (!InitRenderPresenter())
+                {
+                    mel_shutdown();
+                    return;
+                }
                 ApplyPerfOverlayVisibility(GetAppBoolSetting(AppPerfOverlayKey, true));
                 perfSampleWatch.Restart();
                 perfLastReportTicks = perfSampleWatch.ElapsedTicks;
@@ -294,6 +299,14 @@ namespace winphoneds
                 {
                     if (mel_gpu_present() == 0)
                     {
+                        if (angleForced)
+                        {
+                            // ANGLE was selected explicitly: stop with an error, no CPU fallback.
+                            running = false;
+                            CompositionTarget.Rendering -= OnRendering;
+                            StatusText.Text = "ANGLE rendering failed. Choose another render mode in Settings.";
+                            return;
+                        }
                         SwitchToCpuPresenter();
                         mel_copy_frame(frame);
                         PresentCpuFrame();
@@ -359,7 +372,7 @@ namespace winphoneds
             bitmap.Invalidate();
         }
 
-        private void InitRenderPresenter()
+        private bool InitRenderPresenter()
         {
             int renderMode = 1; // 0=CPU, 1=CPU+GPU (D3D11), 2=GPU (ANGLE)
             object val;
@@ -375,10 +388,12 @@ namespace winphoneds
             try { mel_set_render_mode(renderMode); }
             catch (Exception) { }
 
+            angleForced = renderMode == 2;
+
             if (renderMode == 0)
             {
                 SwitchToCpuPresenter();
-                return;
+                return true;
             }
 
             Screen.Visibility = Visibility.Collapsed;
@@ -402,9 +417,24 @@ namespace winphoneds
             }
 
             if (!gpuPresenterActive)
+            {
+                if (angleForced)
+                {
+                    // ANGLE was selected explicitly: report the failure, do not fall back.
+                    try { mel_gpu_shutdown(); }
+                    catch (Exception) { }
+                    GpuScreen.Visibility = Visibility.Collapsed;
+                    Screen.Visibility = Visibility.Visible;
+                    StatusText.Text = "ANGLE failed to start. Choose another render mode in Settings.";
+                    return false;
+                }
                 SwitchToCpuPresenter();
+            }
             else
+            {
                 UpdateGpuScreenSize();
+            }
+            return true;
         }
 
         private void SwitchToCpuPresenter()
