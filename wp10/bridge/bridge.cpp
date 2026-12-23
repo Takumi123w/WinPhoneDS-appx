@@ -340,6 +340,12 @@ __declspec(dllexport) void mel_set_render_mode(int mode)
     Platform::Log(Platform::Info, "gpu: render mode set to %d", g_renderMode);
 }
 
+// Writes one line from the app into the native melonDS log.
+__declspec(dllexport) void mel_log_app(const char* msg)
+{
+    Platform::Log(Platform::Error, "app: %s", msg ? msg : "");
+}
+
 __declspec(dllexport) int mel_gpu_init(void* swapChainPanel)
 {
     IUnknown* panel = static_cast<IUnknown*>(swapChainPanel);

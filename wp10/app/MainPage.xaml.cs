@@ -47,6 +47,9 @@ namespace winphoneds
         private static extern void mel_set_render_mode(int mode);
 
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void mel_log_app([MarshalAs(UnmanagedType.LPStr)] string msg);
+
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
         private static extern int mel_gpu_init(IntPtr swapChainPanel);
 
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -242,6 +245,12 @@ namespace winphoneds
                 RecentRoms.Remove(token);
                 string details = "Boot failed: " + ex.ToString();
                 System.Diagnostics.Debug.WriteLine(details);
+                // Write to the native melonDS log, one line at a time.
+                foreach (string line in details.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
+                {
+                    try { mel_log_app(line); }
+                    catch (Exception) { }
+                }
                 try
                 {
                     File.AppendAllText(
