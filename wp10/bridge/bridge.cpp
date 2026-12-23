@@ -11,9 +11,13 @@
 #include "NDSCart.h"
 #include "GPU.h"
 #include "GPU3D_Soft.h"
+#ifdef OGLRENDERER_ENABLED
+#include "GPU3D_OpenGL.h"
+#endif
 #include "SPU.h"
 #include "BridgeState.h"
 #include "D3D11Presenter.h"
+#include "AnglePresenter.h"
 #ifdef JIT_ENABLED
 #include "ARMJIT_Global.h"
 #endif
@@ -30,6 +34,9 @@ namespace
 std::unique_ptr<NDS> g_nds;
 std::mutex g_audioMutex;
 D3D11Presenter g_gpuPresenter;
+AnglePresenter g_anglePresenter;
+int g_renderMode = 1; // 0=CPU, 1=CPU+GPU (D3D11), 2=GPU (ANGLE)
+bool g_glRendererActive = false;
 unsigned long long g_frames = 0;
 int g_audioSampleRate = 48000;
 int g_audioInterpolation = 0; // 0=None, 1=Linear, 2=Cosine, 3=Cubic, 4=SNESGaussian
@@ -210,23 +217,54 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
     Platform::Log(Platform::Error, "boot: this DLL has no JIT backend compiled in");
 #endif
     auto nds = std::make_unique<NDS>(std::move(args), nullptr);
-    auto renderer = std::make_unique<SoftRenderer>();
-    SoftRenderer* softPtr = renderer.get();
-    nds->GPU.SetRenderer3D(std::move(renderer));
+    g_glRendererActive = false;
+    SoftRenderer* softPtr = nullptr;
+
+#ifdef OGLRENDERER_ENABLED
+    if (g_renderMode == 2 && g_anglePresenter.IsInitialized() && g_anglePresenter.MakeCurrent())
+    {
+        auto glRenderer = GLRenderer::New();
+        if (glRenderer)
+        {
+            glRenderer->SetScaleFactor(1);
+            glRenderer->SetBetterPolygons(false);
+            nds->GPU.SetRenderer3D(std::move(glRenderer));
+            g_glRendererActive = true;
+            Platform::Log(Platform::Info, "boot: ANGLE GLRenderer enabled (GLES %d.%d)",
+                g_anglePresenter.GlesMajor(), g_anglePresenter.GlesMinor());
+        }
+        else
+        {
+            Platform::Log(Platform::Warn, "boot: GLRenderer::New() failed on ANGLE; falling back to SoftRenderer");
+        }
+    }
+#endif
+
+    if (!g_glRendererActive)
+    {
+        auto renderer = std::make_unique<SoftRenderer>();
+        softPtr = renderer.get();
+        nds->GPU.SetRenderer3D(std::move(renderer));
+    }
+
     {
         std::lock_guard<std::mutex> lock(g_audioMutex);
         g_nds = std::move(nds);
     }
-    Platform::Log(Platform::Info, "boot: core created (software renderer, FreeBIOS, %s)",
+    Platform::Log(Platform::Info, "boot: core created (%s renderer, FreeBIOS, %s)",
+        g_glRendererActive ? "ANGLE OpenGL" : "software",
         g_jitEnabled ? "JIT requested" : "interpreter");
 
     // Match the Android frontend's boot order: reset the console before inserting
     // the cartridge, then set up direct boot and start.
     g_nds->Reset();
-    // Run the 3D software rasterizer on a dedicated worker thread so it overlaps
-    // with ARM9/ARM7/2D emulation on multi-core Windows 10 Mobile devices.
-    softPtr->SetThreaded(true, g_nds->GPU);
-    Platform::Log(Platform::Info, "boot: threaded 3D software renderer enabled");
+    if (softPtr)
+    {
+        // Run the 3D software rasterizer on a dedicated worker thread so it overlaps
+        // with ARM9/ARM7/2D emulation on multi-core Windows 10 Mobile devices.
+        softPtr->SetThreaded(true, g_nds->GPU);
+        Platform::Log(Platform::Info, "boot: threaded 3D software renderer enabled");
+    }
 
     auto cart = NDSCart::ParseROM(std::move(data), static_cast<u32>(len), nullptr, std::move(cartargs));
     if (!cart)
@@ -262,6 +300,10 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
 __declspec(dllexport) void mel_run_frame()
 {
     if (!g_nds) return;
+#ifdef OGLRENDERER_ENABLED
+    if (g_glRendererActive && g_anglePresenter.IsInitialized())
+        g_anglePresenter.MakeCurrent();
+#endif
     g_nds->RunFrame();
     ++g_frames;
     if (g_frames == 1 || g_frames % 600 == 0)
@@ -291,9 +333,47 @@ __declspec(dllexport) void mel_copy_frame(uint32_t* dst)
     else memset(dst + screenPixels, 0, screenPixels * sizeof(uint32_t));
 }
 
+__declspec(dllexport) void mel_set_render_mode(int mode)
+{
+    if (mode < 0 || mode > 2) mode = 1;
+    g_renderMode = mode;
+    Platform::Log(Platform::Info, "gpu: render mode set to %d", g_renderMode);
+}
+
 __declspec(dllexport) int mel_gpu_init(void* swapChainPanel)
 {
-    bool ok = g_gpuPresenter.Init(static_cast<IUnknown*>(swapChainPanel));
+    IUnknown* panel = static_cast<IUnknown*>(swapChainPanel);
+    if (g_renderMode == 2)
+    {
+        g_gpuPresenter.Shutdown();
+        bool ok = g_anglePresenter.Init(panel);
+        Platform::Log(ok ? Platform::Info : Platform::Warn,
+            "gpu: ANGLE presenter init %s", ok ? "succeeded" : "failed");
+        if (ok)
+        {
+#ifdef OGLRENDERER_ENABLED
+            // Upgrade an already-booted core to GLRenderer if possible.
+            if (g_nds && !g_glRendererActive && g_anglePresenter.MakeCurrent())
+            {
+                auto glRenderer = GLRenderer::New();
+                if (glRenderer)
+                {
+                    glRenderer->SetScaleFactor(1);
+                    glRenderer->SetBetterPolygons(false);
+                    g_nds->GPU.SetRenderer3D(std::move(glRenderer));
+                    g_glRendererActive = true;
+                    Platform::Log(Platform::Info, "gpu: switched active core to ANGLE GLRenderer");
+                }
+            }
+#endif
+            return 1;
+        }
+        // Fallback to D3D11 presenter if ANGLE failed to initialize.
+        g_renderMode = 1;
+    }
+
+    g_anglePresenter.Shutdown();
+    bool ok = g_gpuPresenter.Init(panel);
     Platform::Log(ok ? Platform::Info : Platform::Warn,
         "gpu: Direct3D 11 presenter init %s", ok ? "succeeded" : "failed");
     return ok ? 1 : 0;
@@ -301,11 +381,34 @@ __declspec(dllexport) int mel_gpu_init(void* swapChainPanel)
 
 __declspec(dllexport) void mel_gpu_set_size(float widthDip, float heightDip)
 {
+    if (g_anglePresenter.IsInitialized())
+        g_anglePresenter.SetPanelSize(widthDip, heightDip);
     g_gpuPresenter.SetPanelSize(widthDip, heightDip);
 }
 
 __declspec(dllexport) int mel_gpu_present()
 {
+    if (g_anglePresenter.IsInitialized())
+    {
+        if (!g_nds)
+            return g_anglePresenter.PresentCpuFrame(nullptr, nullptr) ? 1 : 0;
+
+        int front = g_nds->GPU.FrontBuffer;
+#ifdef OGLRENDERER_ENABLED
+        if (g_glRendererActive)
+        {
+            if (!g_anglePresenter.MakeCurrent())
+                return 0;
+            glActiveTexture(GL_TEXTURE0);
+            g_nds->GPU.GetRenderer3D().BindOutputTexture(front);
+            return g_anglePresenter.PresentBoundTexture(false, true) ? 1 : 0;
+        }
+#endif
+        auto& top = g_nds->GPU.Framebuffer[front][0];
+        auto& bottom = g_nds->GPU.Framebuffer[front][1];
+        return g_anglePresenter.PresentCpuFrame(top.get(), bottom.get()) ? 1 : 0;
+    }
+
     if (!g_gpuPresenter.IsInitialized())
         return 0;
     if (!g_nds)
@@ -319,6 +422,17 @@ __declspec(dllexport) int mel_gpu_present()
 
 __declspec(dllexport) void mel_gpu_shutdown()
 {
+#ifdef OGLRENDERER_ENABLED
+    if (g_nds && g_glRendererActive)
+    {
+        auto renderer = std::make_unique<SoftRenderer>();
+        SoftRenderer* softPtr = renderer.get();
+        g_nds->GPU.SetRenderer3D(std::move(renderer));
+        softPtr->SetThreaded(true, g_nds->GPU);
+        g_glRendererActive = false;
+    }
+#endif
+    g_anglePresenter.Shutdown();
     g_gpuPresenter.Shutdown();
 }
 
@@ -326,6 +440,7 @@ __declspec(dllexport) void mel_shutdown()
 {
     std::lock_guard<std::mutex> lock(g_audioMutex);
     if (g_nds) Platform::Log(Platform::Info, "shutdown after %llu frames", g_frames);
+    g_glRendererActive = false;
     g_nds.reset();
 }
 

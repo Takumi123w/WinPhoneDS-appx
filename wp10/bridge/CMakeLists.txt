@@ -13,7 +13,7 @@ set(MELON_CORE_DIR "" CACHE PATH "melonDS core source directory")
 # WP10M always builds with the ARM32 JIT backend. There is no interpreter-only build.
 set(BUILD_QT_SDL OFF CACHE BOOL "" FORCE)
 set(ENABLE_JIT ON CACHE BOOL "" FORCE)
-set(ENABLE_OGLRENDERER OFF CACHE BOOL "" FORCE)
+set(ENABLE_OGLRENDERER ON CACHE BOOL "" FORCE)
 set(ENABLE_GDBSTUB OFF CACHE BOOL "" FORCE)
 set(ENABLE_LTO_RELEASE OFF CACHE BOOL "" FORCE)
 
@@ -24,11 +24,11 @@ set(ARCHITECTURE ARM CACHE STRING "" FORCE)
 add_subdirectory(${MELON_CORE_DIR} core)
 
 # Let the core use UWP-safe executable-memory APIs when JIT is enabled.
-target_compile_definitions(core PRIVATE MELONDS_UWP=1)
+target_compile_definitions(core PRIVATE MELONDS_UWP=1 IS_UWP=1)
 
-add_library(melonds_bridge SHARED bridge.cpp Platform_UWP.cpp)
+add_library(melonds_bridge SHARED bridge.cpp Platform_UWP.cpp ${MELON_CORE_DIR}/src/frontend/glad/glad.c)
 target_include_directories(melonds_bridge PRIVATE ${MELON_CORE_DIR}/src)
-target_compile_definitions(melonds_bridge PRIVATE MELONDS_UWP=1 WINAPI_FAMILY=WINAPI_FAMILY_APP NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_definitions(melonds_bridge PRIVATE MELONDS_UWP=1 IS_UWP=1 WINAPI_FAMILY=WINAPI_FAMILY_APP NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(melonds_bridge PRIVATE core WindowsApp.lib d3d11.lib dxgi.lib)
 # Required so the DLL can be loaded from inside a UWP app package.
 target_link_options(melonds_bridge PRIVATE "/APPCONTAINER" "$<$<CONFIG:Release>:/LTCG>")

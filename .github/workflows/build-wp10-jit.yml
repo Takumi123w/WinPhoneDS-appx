@@ -150,8 +150,10 @@ jobs:
           $names = $zip.Entries | ForEach-Object { $_.FullName }
           $zip.Dispose()
           Write-Host "Package entries containing DLLs:"; $names | Where-Object { $_ -like "*.dll" } | ForEach-Object { Write-Host "  $_" }
-          if (-not ($names -contains "melonds_bridge.dll")) { throw "melonds_bridge.dll missing from package root" }
-          Write-Host "OK: melonds_bridge.dll present at package root"
+          foreach ($req in @("melonds_bridge.dll", "libEGL.dll", "libGLESv2.dll")) {
+            if (-not ($names -contains $req)) { throw "$req missing from package root" }
+          }
+          Write-Host "OK: melonds_bridge.dll, libEGL.dll, and libGLESv2.dll present at package root"
 
       - name: Upload .appx artifact
         uses: actions/upload-artifact@v4

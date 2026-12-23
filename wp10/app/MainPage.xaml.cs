@@ -44,6 +44,9 @@ namespace winphoneds
         private static extern void mel_copy_frame([Out] uint[] dst);
 
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void mel_set_render_mode(int mode);
+
+        [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
         private static extern int mel_gpu_init(IntPtr swapChainPanel);
 
         [DllImport("melonds_bridge.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -83,6 +86,7 @@ namespace winphoneds
         private const int AudioSilenceFrames = 512;
         private const string AppRenderModeKey = "app_render_mode";
         private const string RenderModeCpu = "cpu";
+        private const string RenderModeAngle = "angle";
         private const string AppPerfOverlayKey = "app_perf_overlay";
         private bool gpuPresenterActive;
         private bool perfOverlayEnabled = true;
@@ -357,12 +361,21 @@ namespace winphoneds
 
         private void InitRenderPresenter()
         {
-            bool wantGpu = true;
+            int renderMode = 1; // 0=CPU, 1=CPU+GPU (D3D11), 2=GPU (ANGLE)
             object val;
             if (ApplicationData.Current.LocalSettings.Values.TryGetValue(AppRenderModeKey, out val) && val is string)
-                wantGpu = !string.Equals((string)val, RenderModeCpu, StringComparison.OrdinalIgnoreCase);
+            {
+                string modeStr = (string)val;
+                if (string.Equals(modeStr, RenderModeCpu, StringComparison.OrdinalIgnoreCase))
+                    renderMode = 0;
+                else if (string.Equals(modeStr, RenderModeAngle, StringComparison.OrdinalIgnoreCase))
+                    renderMode = 2;
+            }
 
-            if (!wantGpu)
+            try { mel_set_render_mode(renderMode); }
+            catch (Exception) { }
+
+            if (renderMode == 0)
             {
                 SwitchToCpuPresenter();
                 return;
