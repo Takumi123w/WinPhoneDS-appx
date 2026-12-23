@@ -240,7 +240,8 @@ namespace winphoneds
             catch (Exception ex)
             {
                 RecentRoms.Remove(token);
-                StatusText.Text = "Boot failed: " + ex.GetType().Name + " " + ex.Message;
+                System.Diagnostics.Debug.WriteLine("Boot failed: " + ex.ToString());
+                StatusText.Text = "Boot failed: " + ex.GetType().FullName + ": " + ex.Message + "\n" + ex.StackTrace;
             }
         }
 
