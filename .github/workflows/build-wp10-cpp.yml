@@ -106,14 +106,6 @@ jobs:
       - name: Restore C++/WinRT NuGet package
         run: nuget restore wp10/uwp-cpp/packages.config -PackagesDirectory "$env:GITHUB_WORKSPACE/packages"
 
-      - name: List Windows metadata (temporary)
-        shell: pwsh
-        run: |
-          $kit = "C:\Program Files (x86)\Windows Kits\10"
-          Get-ChildItem "$kit\UnionMetadata" -Recurse -Filter "*.winmd" -ErrorAction SilentlyContinue | Select-Object -First 20 | ForEach-Object { Write-Host "UNION: $($_.FullName)" }
-          Get-ChildItem "$kit\References\10.0.22621.0" -Recurse -Filter "Windows.Foundation.UniversalApiContract.winmd" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "CONTRACT: $($_.FullName)" }
-          Get-ChildItem "$kit\References" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "REFDIR: $($_.Name)" }
-
       - name: Build ARM C++/WinRT .appx package
         shell: pwsh
         run: |
