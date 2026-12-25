@@ -4,6 +4,7 @@
 
 using namespace winrt;
 using namespace winrt::Windows::Foundation;
+using namespace winrt::Windows::Foundation::Metadata;
 using namespace winrt::Windows::Media;
 using namespace winrt::Windows::Media::Audio;
 using namespace winrt::Windows::Media::Core;
@@ -64,7 +65,10 @@ namespace MelonDsUwpCpp
         m_sessionId++;
         uint32_t sessionId = m_sessionId;
 
-        if (settings.graphMode)
+        // AudioGraph was introduced in Windows 10 1607 (10.0.14393). Windows 10
+        // Mobile 10586 only has MediaStreamSource, so silently fall back there.
+        bool graphAvailable = ApiInformation::IsTypePresent(L"Windows.Media.Audio.AudioGraph");
+        if (settings.graphMode && graphAvailable)
             StartGraphAsync(sessionId, settings);
         else
             StartMediaStreamSource(settings);
