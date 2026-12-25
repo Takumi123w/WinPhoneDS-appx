@@ -1,0 +1,145 @@
+name: Build WP10 WinPhoneDS C++ app (ARM32 appx, JIT, no C#)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "cpp-port" ]
+    paths:
+      - "wp10/core/**"
+      - "wp10/bridge/**"
+      - "wp10/uwp-cpp/**"
+      - "patches/**"
+      - ".github/workflows/build-wp10-cpp.yml"
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch dirent.h
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dirent | Out-Null
+          Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/tronkko/dirent/master/include/dirent.h" -OutFile "dirent/dirent.h"
+
+      - name: Install Ninja
+        shell: pwsh
+        run: choco install ninja -y --no-progress
+
+      - name: Set up MSVC for ARM32 with Windows SDK 10.0.22621
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64_arm
+          sdk: 10.0.22621.0
+
+      - name: Force-include MSVC compatibility header and disable char8_t
+        shell: pwsh
+        run: |
+          $h = Join-Path $env:GITHUB_WORKSPACE "patches/msvc_compat.h"
+          Add-Content -Path $env:GITHUB_ENV -Value "CL=/FI`"$h`" /Zc:char8_t-"
+
+      - name: Configure native core + static bridge (ARM32)
+        shell: pwsh
+        run: >
+          cmake -S wp10/bridge -B build-bridge -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+          -DMELON_CORE_DIR="$env:GITHUB_WORKSPACE/wp10/core"
+          -DDIRENT_INCLUDE_DIRS="$env:GITHUB_WORKSPACE/dirent" -DENABLE_JIT=ON
+
+      - name: Build static bridge and core
+        shell: pwsh
+        run: cmake --build build-bridge --target melonds_bridge_static --parallel
+
+      - name: Generate BridgeLink.props for the C++/WinRT app
+        shell: pwsh
+        run: |
+          $libs = Get-ChildItem -Path build-bridge -Recurse -Filter *.lib |
+            Where-Object { $_.Name -ne "melonds_bridge.lib" }
+          if (-not ($libs | Where-Object { $_.Name -eq "melonds_bridge_static.lib" })) {
+            throw "melonds_bridge_static.lib not found"
+          }
+          $dirs = ($libs | ForEach-Object { $_.DirectoryName } | Select-Object -Unique) -join ";"
+          $names = ($libs | ForEach-Object { $_.Name }) -join ";"
+          $props = @"
+          <?xml version="1.0" encoding="utf-8"?>
+          <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+            <ItemDefinitionGroup>
+              <Link>
+                <AdditionalLibraryDirectories>$dirs;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+                <AdditionalDependencies>$names;WindowsApp.lib;d3d11.lib;dxgi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+              </Link>
+            </ItemDefinitionGroup>
+          </Project>
+          "@
+          Set-Content -Path wp10/uwp-cpp/BridgeLink.props -Value $props
+          Write-Host "Linked libraries: $names"
+
+      - name: Set unique package version for in-place updates
+        shell: pwsh
+        run: |
+          $manifestPath = "wp10/uwp-cpp/Package.appxmanifest"
+          [xml]$manifest = Get-Content $manifestPath
+          $runNumber = [int]"${{ github.run_number }}"
+          $runAttempt = [int]"${{ github.run_attempt }}"
+          if ($runNumber -gt 65535) { throw "github.run_number exceeds UWP uint16 limit" }
+          $newVersion = "1.0.$(10000 + $runNumber).$runAttempt"
+          $manifest.Package.Identity.Version = $newVersion
+          $manifest.Save((Resolve-Path $manifestPath))
+          Write-Host "Updated Package.appxmanifest Version to $newVersion"
+
+      - name: Prepare signing certificate
+        shell: pwsh
+        run: |
+          $pfxPath = "wp10/uwp-cpp/melonDS_SigningKey.pfx"
+          if (-not (Test-Path $pfxPath)) { throw "Missing $pfxPath" }
+          $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path $pfxPath), "lumia123")
+          Write-Host "Using signing certificate (Thumbprint: $($cert.Thumbprint), Expires: $($cert.NotAfter))"
+
+      - name: Restore NuGet packages
+        run: msbuild wp10/uwp-cpp/MelonDsUwpCpp.vcxproj /t:Restore /p:Configuration=Release /p:Platform=ARM
+
+      - name: Build ARM C++/WinRT .appx package
+        shell: pwsh
+        run: |
+          msbuild wp10/uwp-cpp/MelonDsUwpCpp.vcxproj `
+            /p:Configuration=Release `
+            /p:Platform=ARM `
+            /p:AppxBundle=Never `
+            /p:AppxAutoIncrementPackageRevision=False `
+            /p:UapAppxPackageBuildMode=SideloadOnly `
+            /p:PackageCertificateKeyFile="$env:GITHUB_WORKSPACE\wp10\uwp-cpp\melonDS_SigningKey.pfx" `
+            /p:PackageCertificatePassword=lumia123
+
+      - name: Verify package contents (no C#, ANGLE present)
+        shell: pwsh
+        run: |
+          $pkg = Get-ChildItem -Path wp10/uwp-cpp/AppPackages -Recurse -Filter *.appx |
+            Where-Object { $_.Name -notlike "*Dependencies*" } | Select-Object -First 1
+          if (-not $pkg) { throw "No .appx produced" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
+          $names = @($zip.Entries | ForEach-Object { $_.FullName })
+          $zip.Dispose()
+          Write-Host "Built package: $($pkg.Name)"
+          foreach ($req in @("libEGL.dll", "libGLESv2.dll", "MelonDsUwpCpp.exe")) {
+            if ($names -notcontains $req) { throw "$req missing from package root" }
+          }
+          if ($names | Where-Object { $_ -like "*.dll" -and $_ -notlike "libEGL.dll" -and $_ -notlike "libGLESv2.dll" -and $_ -notlike "*CppWinRT*" }) {
+            # Any extra native DLLs are fine; no managed assemblies are allowed.
+          }
+          if ($names | Where-Object { $_ -match "winphoneds|System\..*\.dll|mscorlib" }) {
+            throw "Managed/C# component found in C++ package"
+          }
+          Write-Host "OK: pure C++/WinRT package with statically linked melonDS core"
+
+      - name: Upload .appx artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: winphoneds-cpp-arm-jit-appx
+          path: |
+            wp10/uwp-cpp/AppPackages/**/*.appx
+            wp10/uwp-cpp/AppPackages/**/*.cer
+            wp10/uwp-cpp/melonDS_SigningKey.cer

@@ -5,3 +5,6 @@ Fork of [melonDS Android](https://github.com/rafaelvcaetano/melonDS-android) tha
 
 # Performance
 Perfomance lack since dont have proper JIT
+
+# C++ UWP port (branch `cpp-port`)
+`wp10/uwp-cpp/` contains a pure C++/WinRT UWP frontend that links the melonDS C++ core statically through `wp10/bridge` (no C#, no P/Invoke). CI: `.github/workflows/build-wp10-cpp.yml`.

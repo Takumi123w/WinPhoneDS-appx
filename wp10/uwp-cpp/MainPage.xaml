@@ -1,0 +1,279 @@
+<Page
+    x:Class="MelonDsUwpCpp.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="#000000">
+    <Grid Background="#000000">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid Grid.Row="0" Margin="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Background="#262626" CornerRadius="8">
+                    <Button x:Name="GamesButton" Content="Games" Click="GamesButton_Click"
+                            Background="Transparent" BorderThickness="0"/>
+                </Border>
+                <Border Background="#262626" CornerRadius="8" Margin="8,0,0,0">
+                    <Button x:Name="LogButton" Content="Log" Click="LogButton_Click"
+                            Background="Transparent" BorderThickness="0"/>
+                </Border>
+                <Border x:Name="RomIconBorder" Width="28" Height="28" CornerRadius="6"
+                        Background="#1A1A1A" Margin="10,0,0,0" VerticalAlignment="Center"
+                        Visibility="Collapsed">
+                    <Image x:Name="RomIconImage" Width="24" Height="24" Stretch="Uniform"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock x:Name="StatusText" Text="No game loaded" Foreground="#FFFFFF"
+                           VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <Border Grid.Column="1" Background="#262626" CornerRadius="8" Margin="8,0,0,0">
+                <Button x:Name="RomSettingsButton"
+                        FontFamily="Segoe MDL2 Assets" Content="&#xE713;"
+                        FontSize="16" Padding="10,6"
+                        Background="Transparent" BorderThickness="0">
+                <Button.Flyout>
+                    <MenuFlyout>
+                        <ToggleMenuFlyoutItem x:Name="KeypadToggleItem"
+                                              Text="Show keypad"
+                                              IsChecked="True"
+                                              Click="KeypadToggleItem_Click"/>
+                        <ToggleMenuFlyoutItem x:Name="PerfOverlayToggleItem"
+                                              Text="Show perf overlay"
+                                              IsChecked="True"
+                                              Click="PerfOverlayToggleItem_Click"/>
+                        <MenuFlyoutSubItem Text="Frameskip">
+                            <ToggleMenuFlyoutItem x:Name="FrameskipDynamicItem" Text="Dynamic" Tag="-1"
+                                                  IsChecked="True" Click="FrameskipItem_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="Frameskip0Item" Text="Off (0)" Tag="0"
+                                                  Click="FrameskipItem_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="Frameskip1Item" Text="1" Tag="1"
+                                                  Click="FrameskipItem_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="Frameskip2Item" Text="2" Tag="2"
+                                                  Click="FrameskipItem_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="Frameskip3Item" Text="3" Tag="3"
+                                                  Click="FrameskipItem_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="Frameskip4Item" Text="4" Tag="4"
+                                                  Click="FrameskipItem_Click"/>
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutSubItem Text="Audio backend">
+                            <ToggleMenuFlyoutItem x:Name="AudioModeMssItem"
+                                                  Text="MediaStreamSource"
+                                                  Tag="mss"
+                                                  IsChecked="True"
+                                                  Click="AudioModeItem_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="AudioModeGraphItem"
+                                                  Text="AudioGraph"
+                                                  Tag="audiograph"
+                                                  Click="AudioModeItem_Click"/>
+                        </MenuFlyoutSubItem>
+                    </MenuFlyout>
+                </Button.Flyout>
+                </Button>
+            </Border>
+        </Grid>
+
+        <!-- Hidden audio output element driven by MediaStreamSource from mel_read_audio. -->
+        <MediaElement x:Name="AudioPlayer" AutoPlay="True" RealTimePlayback="True"
+                      AudioCategory="GameEffects" Visibility="Collapsed"/>
+
+        <!-- Both screens stacked: 256x192 top, then 256x192 bottom. Touching the
+             lower half maps to the DS touchscreen. -->
+        <Grid x:Name="ScreenHost" Grid.Row="1" SizeChanged="ScreenHost_SizeChanged">
+            <Image x:Name="Screen" Stretch="Uniform"
+                   PointerPressed="Screen_PointerPressed"
+                   PointerMoved="Screen_PointerMoved"
+                   PointerReleased="Screen_PointerReleased"
+                   PointerCanceled="Screen_PointerReleased"/>
+            <SwapChainPanel x:Name="GpuScreen" Visibility="Collapsed"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                            PointerPressed="Screen_PointerPressed"
+                            PointerMoved="Screen_PointerMoved"
+                            PointerReleased="Screen_PointerReleased"
+                            PointerCanceled="Screen_PointerReleased"/>
+            <Border x:Name="PerfOverlay"
+                    HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Margin="0,6,6,0" Padding="8,4"
+                    Background="#B0000000" BorderBrush="#4000ABA9" BorderThickness="1"
+                    CornerRadius="6" IsHitTestVisible="False">
+                <TextBlock x:Name="PerfOverlayText"
+                           Text="CPU --  GPU --  FPS --"
+                           FontFamily="Consolas" FontSize="11"
+                           Foreground="#E6FFFFFF" LineHeight="14"/>
+            </Border>
+        </Grid>
+
+        <!-- Border, not Button: Button handles/captures pointer events internally
+             and can cancel our press immediately. Border gives us clean press/release. -->
+        <Border x:Name="KeypadPanel" Grid.Row="2" Background="#222222" CornerRadius="14,14,0,0" Padding="8,6">
+            <StackPanel Orientation="Vertical">
+                <!-- Top control row: L left, SEL + STA center, R right -->
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Tag="9" Width="64" Height="38" Background="#CC333333"
+                            BorderBrush="#00ABA9" BorderThickness="1" CornerRadius="10"
+                            HorizontalAlignment="Left" VerticalAlignment="Center"
+                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                            PointerCanceled="Key_PointerReleased">
+                        <TextBlock Text="L" Foreground="White" FontSize="15"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Border Tag="2" Width="56" Height="38" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1" CornerRadius="10" Margin="4,0"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="SEL" Foreground="White" FontSize="12"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="3" Width="56" Height="38" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1" CornerRadius="10" Margin="4,0"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="STA" Foreground="White" FontSize="12"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </StackPanel>
+
+                    <Border Grid.Column="2" Tag="8" Width="64" Height="38" Background="#CC333333"
+                            BorderBrush="#00ABA9" BorderThickness="1" CornerRadius="10"
+                            HorizontalAlignment="Right" VerticalAlignment="Center"
+                            PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                            PointerCanceled="Key_PointerReleased">
+                        <TextBlock Text="R" Foreground="White" FontSize="15"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </Grid>
+
+                <!-- Bottom control row: D-pad left, A/B/X/Y diamond right -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- D-pad -->
+                    <Grid Grid.Column="0" Width="138" Height="138" Margin="4,0">
+                        <Border Tag="6" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1" CornerRadius="10"
+                                HorizontalAlignment="Center" VerticalAlignment="Top"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="▲" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="7" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1" CornerRadius="10"
+                                HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="▼" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="5" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1" CornerRadius="10"
+                                HorizontalAlignment="Left" VerticalAlignment="Center"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="◀" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="4" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1" CornerRadius="10"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="▶" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+
+                    <!-- Face buttons: X top, Y left, A right, B bottom -->
+                    <Grid Grid.Column="2" Width="138" Height="138" Margin="4,0">
+                        <Border Tag="10" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1" CornerRadius="10"
+                                HorizontalAlignment="Center" VerticalAlignment="Top"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="X" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="1" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1" CornerRadius="10"
+                                HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="B" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="11" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1" CornerRadius="10"
+                                HorizontalAlignment="Left" VerticalAlignment="Center"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="Y" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Tag="0" Width="44" Height="44" Background="#CC333333"
+                                BorderBrush="#00ABA9" BorderThickness="1" CornerRadius="10"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                PointerPressed="Key_PointerPressed" PointerReleased="Key_PointerReleased"
+                                PointerCanceled="Key_PointerReleased">
+                            <TextBlock Text="A" Foreground="White" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Fullscreen semi-transparent emulator log overlay -->
+        <Grid x:Name="LogOverlay" Grid.RowSpan="3" Background="#CC000000" Visibility="Collapsed" Padding="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="Emulator Log" Foreground="#00ABA9"
+                           FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Border Grid.Column="1" Background="#00ABA9" CornerRadius="8" Margin="8,0,0,0">
+                    <Button x:Name="CopyLogButton" Content="Copy" Click="CopyLogButton_Click"
+                            Background="Transparent" BorderThickness="0"
+                            Foreground="#000000" FontWeight="Bold" Padding="14,6"/>
+                </Border>
+                <Border Grid.Column="2" Background="#B3261E" CornerRadius="8" Margin="8,0,0,0">
+                    <Button x:Name="CloseLogButton" Content="&#x2715;" Click="CloseLogButton_Click"
+                            Background="Transparent" BorderThickness="0"
+                            Foreground="#FFFFFF" FontSize="14" FontWeight="Bold"
+                            Width="36" Height="34" Padding="0"/>
+                </Border>
+            </Grid>
+            <Border Grid.Row="1" Background="#99111111" BorderBrush="#333333" BorderThickness="1"
+                    CornerRadius="10" Padding="10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                    <TextBlock x:Name="LogText" Foreground="#EEEEEE"
+                               FontFamily="Consolas, Courier New" FontSize="12"
+                               TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

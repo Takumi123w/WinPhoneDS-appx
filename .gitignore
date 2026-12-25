@@ -8,3 +8,4 @@
 /captures
 .externalNativeBuild
 .kotlin
+wp10/uwp-cpp/BridgeLink.props

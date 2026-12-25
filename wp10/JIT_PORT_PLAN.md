@@ -12,12 +12,12 @@ the melonDS core). The submodule and the Android build are untouched.
   backend selection and build wiring for `_M_ARM`.
 - `wp10/bridge/CMakeLists.txt` — `ENABLE_JIT=ON` forced; passes `MELONDS_UWP=1` to
   core and bridge. There is no interpreter-only WP10M build.
-- `wp10/app/Package.appxmanifest` — declares `codeGeneration`.
+- `wp10/uwp-cpp/Package.appxmanifest` — declares `codeGeneration`.
 - `wp10/bridge/bridge.cpp` — JIT is always requested at boot; probes executable memory
   and falls back to the interpreter only if the OS refuses it (logs an error).
 
-The two WP10 workflows (`build-wp10-jit.yml` for the appx, `build-core-arm32.yml` for
-the core) build from `wp10/core` directly — no submodule fetch, no patch, and both
+The WP10 workflows (`build-wp10-cpp.yml` for the C++/WinRT appx, `build-core-arm32.yml`
+for the core) build from `wp10/core` directly — no submodule fetch, no patch, and both
 enable JIT.
 
 ## UWP executable memory

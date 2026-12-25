@@ -1,4 +1,4 @@
-// C API used by the Windows Phone app (C# P/Invoke) to run melonDS.
+// C ABI used by the C++/WinRT UWP frontend to run the melonDS core.
 // Uses the core's built-in FreeBIOS and generated firmware, so no Nintendo files are needed.
 #include <cstdint>
 #include <cstdio>
@@ -16,6 +16,7 @@
 #endif
 #include "SPU.h"
 #include "BridgeState.h"
+#include "BridgeApi.h"
 #include "D3D11Presenter.h"
 #include "AnglePresenter.h"
 #ifdef JIT_ENABLED
@@ -102,11 +103,11 @@ void LogPixelStats(unsigned long long frame)
 extern "C"
 {
 
-__declspec(dllexport) void mel_shutdown();
+MELONDS_BRIDGE_API void mel_shutdown();
 
 // Set the base name of the save file for the ROM about to be booted. Keeps saves
 // of different games separate; invalid filename characters become underscores.
-__declspec(dllexport) void mel_set_save_name(const char* name)
+MELONDS_BRIDGE_API void mel_set_save_name(const char* name)
 {
     std::string n = name ? name : "game";
     for (char& c : n)
@@ -120,7 +121,7 @@ __declspec(dllexport) void mel_set_save_name(const char* name)
     BridgeState::SaveName = std::move(n);
 }
 
-__declspec(dllexport) int mel_boot_rom(const char* romPath)
+MELONDS_BRIDGE_API int mel_boot_rom(const char* romPath)
 {
     {
         std::lock_guard<std::mutex> lock(g_audioMutex);
@@ -297,7 +298,7 @@ __declspec(dllexport) int mel_boot_rom(const char* romPath)
     return 0;
 }
 
-__declspec(dllexport) void mel_run_frame()
+MELONDS_BRIDGE_API void mel_run_frame()
 {
     if (!g_nds) return;
 #ifdef OGLRENDERER_ENABLED
@@ -316,7 +317,7 @@ __declspec(dllexport) void mel_run_frame()
 // Copies both screens: dst must hold 256*384 u32 pixels (top screen first, then bottom).
 // The soft renderer stores 0xAARRGGBB, i.e. BGRA bytes in memory, which is exactly
 // the layout of a Bgra8 WriteableBitmap, so a straight memcpy is correct.
-__declspec(dllexport) void mel_copy_frame(uint32_t* dst)
+MELONDS_BRIDGE_API void mel_copy_frame(uint32_t* dst)
 {
     const size_t screenPixels = 256 * 192;
     if (!g_nds)
@@ -333,14 +334,14 @@ __declspec(dllexport) void mel_copy_frame(uint32_t* dst)
     else memset(dst + screenPixels, 0, screenPixels * sizeof(uint32_t));
 }
 
-__declspec(dllexport) void mel_set_render_mode(int mode)
+MELONDS_BRIDGE_API void mel_set_render_mode(int mode)
 {
     if (mode < 0 || mode > 2) mode = 1;
     g_renderMode = mode;
     Platform::Log(Platform::Info, "gpu: render mode set to %d", g_renderMode);
 }
 
-__declspec(dllexport) int mel_gpu_init(void* swapChainPanel)
+MELONDS_BRIDGE_API int mel_gpu_init(void* swapChainPanel)
 {
     IUnknown* panel = static_cast<IUnknown*>(swapChainPanel);
     if (g_renderMode == 2)
@@ -379,14 +380,14 @@ __declspec(dllexport) int mel_gpu_init(void* swapChainPanel)
     return ok ? 1 : 0;
 }
 
-__declspec(dllexport) void mel_gpu_set_size(float widthDip, float heightDip)
+MELONDS_BRIDGE_API void mel_gpu_set_size(float widthDip, float heightDip)
 {
     if (g_anglePresenter.IsInitialized())
         g_anglePresenter.SetPanelSize(widthDip, heightDip);
     g_gpuPresenter.SetPanelSize(widthDip, heightDip);
 }
 
-__declspec(dllexport) int mel_gpu_present()
+MELONDS_BRIDGE_API int mel_gpu_present()
 {
     if (g_anglePresenter.IsInitialized())
     {
@@ -420,7 +421,7 @@ __declspec(dllexport) int mel_gpu_present()
     return g_gpuPresenter.Present(top.get(), bottom.get()) ? 1 : 0;
 }
 
-__declspec(dllexport) void mel_gpu_shutdown()
+MELONDS_BRIDGE_API void mel_gpu_shutdown()
 {
 #ifdef OGLRENDERER_ENABLED
     if (g_nds && g_glRendererActive)
@@ -436,7 +437,7 @@ __declspec(dllexport) void mel_gpu_shutdown()
     g_gpuPresenter.Shutdown();
 }
 
-__declspec(dllexport) void mel_shutdown()
+MELONDS_BRIDGE_API void mel_shutdown()
 {
     std::lock_guard<std::mutex> lock(g_audioMutex);
     if (g_nds) Platform::Log(Platform::Info, "shutdown after %llu frames", g_frames);
@@ -445,7 +446,7 @@ __declspec(dllexport) void mel_shutdown()
 }
 
 // Configure output sample rate (22050, 32768, 44100, 48000) and SPU interpolation (0..4).
-__declspec(dllexport) void mel_set_audio_quality(int sampleRate, int interpolation)
+MELONDS_BRIDGE_API void mel_set_audio_quality(int sampleRate, int interpolation)
 {
     std::lock_guard<std::mutex> lock(g_audioMutex);
     g_audioSampleRate = SanitizeSampleRate(sampleRate);
@@ -458,14 +459,14 @@ __declspec(dllexport) void mel_set_audio_quality(int sampleRate, int interpolati
 }
 
 // Output sample rate configured in NDSArgs (default 48000 Hz stereo 16-bit PCM).
-__declspec(dllexport) int mel_get_audio_sample_rate()
+MELONDS_BRIDGE_API int mel_get_audio_sample_rate()
 {
     std::lock_guard<std::mutex> lock(g_audioMutex);
     return g_audioSampleRate;
 }
 
 // Number of stereo frames currently waiting in the SPU output buffer.
-__declspec(dllexport) int mel_get_audio_size()
+MELONDS_BRIDGE_API int mel_get_audio_size()
 {
     std::lock_guard<std::mutex> lock(g_audioMutex);
     return g_nds ? g_nds->SPU.GetOutputSize() : 0;
@@ -473,7 +474,7 @@ __declspec(dllexport) int mel_get_audio_size()
 
 // Reads up to maxSamples interleaved stereo 16-bit frames (2 * maxSamples int16 values).
 // Returns the number of stereo frames actually written to dst.
-__declspec(dllexport) int mel_read_audio(int16_t* dst, int maxSamples)
+MELONDS_BRIDGE_API int mel_read_audio(int16_t* dst, int maxSamples)
 {
     if (!dst || maxSamples <= 0) return 0;
     std::lock_guard<std::mutex> lock(g_audioMutex);
@@ -482,7 +483,7 @@ __declspec(dllexport) int mel_read_audio(int16_t* dst, int maxSamples)
 }
 
 // Press/release a DS button. key uses the same indices as the Android frontend.
-__declspec(dllexport) void mel_set_key(int key, int pressed)
+MELONDS_BRIDGE_API void mel_set_key(int key, int pressed)
 {
     if (key < 0 || key > 11) return;
     if (pressed) g_keyMask &= ~(1u << key);
@@ -492,7 +493,7 @@ __declspec(dllexport) void mel_set_key(int key, int pressed)
 }
 
 // Touch the bottom screen at DS coordinates (x: 0..255, y: 0..191).
-__declspec(dllexport) void mel_set_touch(int x, int y, int pressed)
+MELONDS_BRIDGE_API void mel_set_touch(int x, int y, int pressed)
 {
     if (!g_nds) return;
     if (!pressed)

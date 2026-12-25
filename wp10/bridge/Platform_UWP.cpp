@@ -7,6 +7,7 @@
 #include <functional>
 #include "Platform.h"
 #include "BridgeState.h"
+#include "BridgeApi.h"
 
 namespace melonDS::Platform
 {
@@ -365,7 +366,7 @@ void* DynamicLibrary_LoadFunction(DynamicLibrary* lib, const char* name) { retur
 } // namespace melonDS::Platform
 
 // Called by the app before booting a game: the app's local data folder (no trailing slash).
-extern "C" __declspec(dllexport) void mel_set_data_dir(const char* dir)
+MELONDS_BRIDGE_API void mel_set_data_dir(const char* dir)
 {
     melonDS::Platform::g_dataDir = dir ? dir : "";
     if (!melonDS::Platform::g_dataDir.empty())
