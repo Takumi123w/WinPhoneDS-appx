@@ -274,8 +274,7 @@ namespace MelonDsUwpCpp
             // The locked buffer and its reference must stay alive until the samples are written.
             auto audioBuffer = audioFrame.LockBuffer(AudioBufferAccessMode::Write);
             auto memRef = audioBuffer.CreateReference();
-            com_ptr<IMemoryBufferByteAccess> byteAccess;
-            check_hresult(winrt::get_abi(memRef)->QueryInterface(IID_PPV_ARGS(byteAccess.put())));
+            auto byteAccess = memRef.as<IMemoryBufferByteAccess>();
             uint8_t* raw = nullptr;
             uint32_t capacity = 0;
             check_hresult(byteAccess->GetBuffer(&raw, &capacity));
