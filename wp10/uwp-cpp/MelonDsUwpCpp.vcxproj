@@ -62,8 +62,8 @@
       <CompileAsWinRT>true</CompileAsWinRT>
       <PreprocessorDefinitions>MELONDS_BRIDGE_STATIC;_UNICODE;UNICODE;WINAPI_FAMILY=WINAPI_FAMILY_APP;NOMINMAX;WIN32_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ProjectDir)..\bridge;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <!-- platform.winmd (C++/CX) lives in the store references folders. -->
-      <AdditionalUsingDirectories>$(VC_ReferencesPath_ARM);$(VCToolsInstallDir)lib\store\references;$(VCToolsInstallDir)lib\arm\store\references;%(AdditionalUsingDirectories)</AdditionalUsingDirectories>
+      <!-- platform.winmd (C++/CX) lives in the MSVC tools store references folder. -->
+      <AdditionalUsingDirectories>$(VCToolsInstallDir)lib\x86\store\references;%(AdditionalUsingDirectories)</AdditionalUsingDirectories>
       <AdditionalOptions>/Zc:char8_t- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
