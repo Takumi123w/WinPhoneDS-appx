@@ -106,6 +106,16 @@ jobs:
       - name: Restore C++/WinRT NuGet package
         run: nuget restore wp10/uwp-cpp/packages.config -PackagesDirectory "$env:GITHUB_WORKSPACE/packages"
 
+      - name: Diagnose XAML targets (temporary)
+        shell: pwsh
+        run: |
+          $vct = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+          $root = Split-Path (Split-Path $vct)
+          $vcTargets = Get-ChildItem -Path (Join-Path $root "Microsoft\VC") -Recurse -Filter "Microsoft.Cpp*.targets" -ErrorAction SilentlyContinue
+          $vcTargets | ForEach-Object { Write-Host "TARGET: $($_.FullName)" }
+          Get-ChildItem -Path (Join-Path $root "Microsoft\VC") -Recurse -Include "*Xaml*","*UWP*","*WinRT*" -ErrorAction SilentlyContinue | Select-Object -First 80 | ForEach-Object { Write-Host "XAMLFILE: $($_.FullName)" }
+          Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter "XamlCompiler*.exe" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "XAMLCOMPILER: $($_.FullName)" }
+
       - name: Build ARM C++/WinRT .appx package
         shell: pwsh
         run: |
