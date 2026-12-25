@@ -1,43 +1,27 @@
 #include "pch.h"
 #include "App.h"
-#if __has_include("App.g.cpp")
-#include "App.g.cpp"
-#endif
-#include "MainPage.h"
 #include "StartPage.h"
 
-using namespace winrt;
-using namespace winrt::Windows::ApplicationModel;
-using namespace winrt::Windows::ApplicationModel::Activation;
-using namespace winrt::Windows::Foundation;
-using namespace winrt::Windows::Storage;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace Platform;
+using namespace Windows::ApplicationModel;
+using namespace Windows::ApplicationModel::Activation;
+using namespace Windows::Storage;
+using namespace Windows::UI::Xaml;
+using namespace Windows::UI::Xaml::Controls;
+using namespace Windows::UI::Xaml::Navigation;
 
-namespace winrt::MelonDsUwpCpp::implementation
+namespace MelonDsUwpCpp
 {
     App::App()
     {
         InitializeComponent();
-        Suspending({ this, &App::OnSuspending });
-
-#if defined _DEBUG && !defined DISABLE_XAML_GENERATED_BREAK_ON_UNHANDLED_EXCEPTION
-        UnhandledException([](winrt::Windows::Foundation::IInspectable const&, UnhandledExceptionEventArgs const& e) {
-            if (IsDebuggerPresent())
-            {
-                auto message = e.Message();
-                (void)message;
-                __debugbreak();
-            }
-        });
-#endif
+        Suspending += ref new SuspendingEventHandler(this, &App::OnSuspending);
 
         // Direct C++ call into the statically linked melonDS core bridge.
         // No C# / .NET and no P/Invoke marshaling.
         try
         {
-            std::string dataDir = winrt::to_string(ApplicationData::Current().LocalFolder().Path());
+            std::string dataDir = ToUtf8(ApplicationData::Current->LocalFolder->Path);
             mel_set_data_dir(dataDir.c_str());
         }
         catch (...)
@@ -46,31 +30,32 @@ namespace winrt::MelonDsUwpCpp::implementation
         }
     }
 
-    void App::OnLaunched(LaunchActivatedEventArgs const& e)
+    void App::OnLaunched(LaunchActivatedEventArgs^ e)
     {
-        auto rootFrame = Window::Current().Content().try_as<Frame>();
+        auto rootFrame = dynamic_cast<Frame^>(Window::Current->Content);
         if (!rootFrame)
         {
-            rootFrame = Frame();
-            rootFrame.NavigationFailed({ this, &App::OnNavigationFailed });
-            Window::Current().Content(rootFrame);
+            rootFrame = ref new Frame();
+            rootFrame->NavigationFailed += ref new NavigationFailedEventHandler(this, &App::OnNavigationFailed);
+            Window::Current->Content = rootFrame;
         }
 
-        if (!rootFrame.Content())
+        if (!rootFrame->Content)
         {
-            rootFrame.Navigate(xaml_typename<MelonDsUwpCpp::StartPage>(), box_value(e.Arguments()));
+            rootFrame->Navigate(StartPage::typeid, e->Arguments);
         }
-        Window::Current().Activate();
+        Window::Current->Activate();
     }
 
-    void App::OnSuspending(winrt::Windows::Foundation::IInspectable const&, SuspendingEventArgs const& e)
+    void App::OnSuspending(Object^ sender, SuspendingEventArgs^ e)
     {
-        auto deferral = e.SuspendingOperation().GetDeferral();
-        deferral.Complete();
+        auto deferral = e->SuspendingOperation->GetDeferral();
+        deferral->Complete();
     }
 
-    void App::OnNavigationFailed(winrt::Windows::Foundation::IInspectable const&, NavigationFailedEventArgs const& e)
+    void App::OnNavigationFailed(Object^ sender, NavigationFailedEventArgs^ e)
     {
-        throw hresult_error(E_FAIL, hstring(L"Failed to load Page ") + e.SourcePageType().Name);
+        std::wstring message = std::wstring(L"Failed to load Page ") + e->SourcePageType.Name->Data();
+        throw ref new FailureException(ref new String(message.c_str()));
     }
 }

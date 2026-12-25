@@ -6,14 +6,14 @@ namespace RecentRoms
 {
     struct Entry
     {
-        winrt::hstring Token;
-        winrt::hstring Name;
-        winrt::hstring Path;
+        Platform::String^ Token;
+        Platform::String^ Name;
+        Platform::String^ Path;
     };
 
     std::vector<Entry> Load();
-    winrt::hstring Add(winrt::Windows::Storage::StorageFile const& file);
-    void Touch(winrt::hstring const& token);
-    void Remove(winrt::hstring const& token);
+    Platform::String^ Add(Windows::Storage::StorageFile^ file);
+    void Touch(Platform::String^ token);
+    void Remove(Platform::String^ token);
     void Clear();
 }

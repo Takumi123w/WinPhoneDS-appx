@@ -1,65 +1,71 @@
 #include "pch.h"
 #include "AppSettings.h"
 
-using namespace winrt;
-using namespace winrt::Windows::Foundation::Collections;
-using namespace winrt::Windows::Storage;
+using namespace Platform;
+using namespace Windows::Foundation::Collections;
+using namespace Windows::Storage;
 
 namespace AppSettings
 {
     namespace
     {
-        IPropertySet Values()
+        IPropertySet^ Values()
         {
-            return ApplicationData::Current().LocalSettings().Values();
+            return ApplicationData::Current->LocalSettings->Values;
         }
     }
 
     bool GetBool(wchar_t const* key, bool defaultValue)
     {
         auto values = Values();
-        if (values.HasKey(key))
+        auto k = ref new String(key);
+        if (values->HasKey(k))
         {
-            try { return unbox_value_or<bool>(values.Lookup(key), defaultValue); }
-            catch (...) {}
+            auto box = dynamic_cast<IBox<bool>^>(values->Lookup(k));
+            if (box)
+                return box->Value;
         }
         return defaultValue;
     }
 
     void SetBool(wchar_t const* key, bool value)
     {
-        Values().Insert(key, box_value(value));
+        Values()->Insert(ref new String(key), PropertyValue::CreateBoolean(value));
     }
 
     int32_t GetInt(wchar_t const* key, int32_t defaultValue)
     {
         auto values = Values();
-        if (values.HasKey(key))
+        auto k = ref new String(key);
+        if (values->HasKey(k))
         {
-            try { return unbox_value_or<int32_t>(values.Lookup(key), defaultValue); }
-            catch (...) {}
+            auto box = dynamic_cast<IBox<int32>^>(values->Lookup(k));
+            if (box)
+                return box->Value;
         }
         return defaultValue;
     }
 
     void SetInt(wchar_t const* key, int32_t value)
     {
-        Values().Insert(key, box_value(value));
+        Values()->Insert(ref new String(key), PropertyValue::CreateInt32(value));
     }
 
-    hstring GetString(wchar_t const* key, hstring const& defaultValue)
+    String^ GetString(wchar_t const* key, String^ defaultValue)
     {
         auto values = Values();
-        if (values.HasKey(key))
+        auto k = ref new String(key);
+        if (values->HasKey(k))
         {
-            try { return unbox_value_or<hstring>(values.Lookup(key), defaultValue); }
-            catch (...) {}
+            auto box = dynamic_cast<IBox<String^>^>(values->Lookup(k));
+            if (box)
+                return box->Value;
         }
         return defaultValue;
     }
 
-    void SetString(wchar_t const* key, hstring const& value)
+    void SetString(wchar_t const* key, String^ value)
     {
-        Values().Insert(key, box_value(value));
+        Values()->Insert(ref new String(key), PropertyValue::CreateString(value));
     }
 }

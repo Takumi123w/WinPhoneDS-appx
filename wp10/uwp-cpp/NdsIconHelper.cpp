@@ -2,22 +2,21 @@
 #include "BitmapUtil.h"
 #include "NdsIconHelper.h"
 
-using namespace winrt;
-using namespace winrt::Windows::Foundation;
-using namespace winrt::Windows::Storage;
-using namespace winrt::Windows::Storage::Streams;
-using namespace winrt::Windows::UI::Xaml::Media::Imaging;
+using namespace concurrency;
+using namespace Platform;
+using namespace Windows::Storage;
+using namespace Windows::Storage::Streams;
+using namespace Windows::UI::Xaml::Media::Imaging;
 
 namespace
 {
-    constexpr uint64_t BannerOffsetPointer = 0x68;
-    constexpr uint64_t BannerIconOffset = 0x20;
+    constexpr uint32_t BannerOffsetPointer = 0x68;
+    constexpr uint32_t BannerIconOffset = 0x20;
     constexpr size_t IconTileBytes = 512;
     constexpr size_t PaletteBytes = 32;
     constexpr int IconSize = 32;
 
-    std::vector<uint8_t> DecodeIconBgra(std::vector<uint8_t> const& iconData,
-                                        std::vector<uint8_t> const& palData)
+    std::vector<uint8_t> DecodeIconBgra(uint8_t const* iconData, uint8_t const* palData)
     {
         uint8_t palR[16], palG[16], palB[16], palA[16];
         for (int i = 0; i < 16; i++)
@@ -64,44 +63,39 @@ namespace
     }
 }
 
-IAsyncOperation<WriteableBitmap> ExtractNdsIconAsync(StorageFile const& file)
+// Background decode: returns BGRA pixels, or an empty vector when there is no icon.
+task<WriteableBitmap^> ExtractNdsIconAsync(StorageFile^ file)
 {
     if (!file)
-        co_return nullptr;
+        return task_from_result<WriteableBitmap^>(nullptr);
 
-    try
+    return create_task(FileIO::ReadBufferAsync(file)).then([](IBuffer^ buf) -> std::vector<uint8_t>
     {
-        auto stream = co_await file.OpenReadAsync();
-        if (stream.Size() < static_cast<int64_t>(BannerOffsetPointer + 4))
-            co_return nullptr;
+        uint32_t size = buf->Length;
+        if (size < BannerOffsetPointer + 4)
+            return std::vector<uint8_t>();
 
-        stream.Seek(BannerOffsetPointer);
-        DataReader offsetReader(stream);
-        co_await offsetReader.LoadAsync(4);
-        uint32_t bannerOffset = offsetReader.ReadUInt32();
-        offsetReader.DetachStream();
+        std::vector<uint8_t> data(size);
+        DataReader::FromBuffer(buf)->ReadBytes(ArrayReference<uint8_t>(data.data(), size));
+
+        uint32_t bannerOffset = 0;
+        std::memcpy(&bannerOffset, &data[BannerOffsetPointer], sizeof(bannerOffset));
         if (bannerOffset == 0)
-            co_return nullptr;
+            return std::vector<uint8_t>();
 
         uint64_t iconPos = static_cast<uint64_t>(bannerOffset) + BannerIconOffset;
-        if (iconPos + IconTileBytes + PaletteBytes > static_cast<uint64_t>(stream.Size()))
-            co_return nullptr;
+        if (iconPos + IconTileBytes + PaletteBytes > size)
+            return std::vector<uint8_t>();
 
-        stream.Seek(iconPos);
-        DataReader iconReader(stream);
-        co_await iconReader.LoadAsync(static_cast<uint32_t>(IconTileBytes + PaletteBytes));
-        std::vector<uint8_t> iconData(IconTileBytes);
-        std::vector<uint8_t> palData(PaletteBytes);
-        iconReader.ReadBytes(winrt::array_view<uint8_t>(iconData));
-        iconReader.ReadBytes(winrt::array_view<uint8_t>(palData));
-
-        auto bgra = DecodeIconBgra(iconData, palData);
-        WriteableBitmap bitmap(IconSize, IconSize);
-        CopyToWriteableBitmap(bitmap, bgra.data(), bgra.size());
-        co_return bitmap;
-    }
-    catch (...)
+        return DecodeIconBgra(&data[static_cast<size_t>(iconPos)],
+                              &data[static_cast<size_t>(iconPos) + IconTileBytes]);
+    }).then([](std::vector<uint8_t> bgra) -> WriteableBitmap^
     {
-        co_return nullptr;
-    }
+        // WriteableBitmap is a XAML object, so it is created on the UI thread.
+        if (bgra.empty())
+            return nullptr;
+        WriteableBitmap^ bitmap = ref new WriteableBitmap(IconSize, IconSize);
+        CopyToWriteableBitmap(bitmap, bgra.data(), bgra.size());
+        return bitmap;
+    }, task_continuation_context::use_current());
 }

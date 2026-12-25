@@ -1,29 +1,11 @@
 #pragma once
 
-#include <winrt/Windows.ApplicationModel.Activation.h>
-#include <winrt/Windows.ApplicationModel.DataTransfer.h>
-#include <winrt/Windows.Foundation.Collections.h>
-#include <winrt/Windows.Foundation.Metadata.h>
-#include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.Media.Audio.h>
-#include <winrt/Windows.Media.Core.h>
-#include <winrt/Windows.Media.MediaProperties.h>
-#include <winrt/Windows.Media.Render.h>
-#include <winrt/Windows.Media.h>
-#include <winrt/Windows.Storage.AccessCache.h>
-#include <winrt/Windows.Storage.Pickers.h>
-#include <winrt/Windows.Storage.Streams.h>
-#include <winrt/Windows.Storage.h>
-#include <winrt/Windows.UI.Core.h>
-#include <winrt/Windows.UI.h>
-#include <winrt/Windows.UI.Input.h>
-#include <winrt/Windows.UI.Xaml.Controls.Primitives.h>
-#include <winrt/Windows.UI.Xaml.Controls.h>
-#include <winrt/Windows.UI.Xaml.Input.h>
-#include <winrt/Windows.UI.Xaml.Media.Imaging.h>
-#include <winrt/Windows.UI.Xaml.Media.h>
-#include <winrt/Windows.UI.Xaml.Navigation.h>
-#include <winrt/Windows.UI.Xaml.h>
+// C++/CX precompiled header.
+#include <collection.h>
+#include <ppltasks.h>
+#include <robuffer.h>
+#include <wrl.h>
+#include <windows.h>
 
 // Direct C++ link against the melonDS core bridge (no C#, no P/Invoke).
 #include "../bridge/BridgeApi.h"
@@ -38,3 +20,29 @@
 #include <mutex>
 #include <string>
 #include <vector>
+
+// Converts a Platform::String to UTF-8.
+inline std::string ToUtf8(Platform::String^ s)
+{
+    if (!s)
+        return std::string();
+    std::wstring w(s->Data());
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    if (n <= 1)
+        return std::string();
+    std::string out(static_cast<size_t>(n - 1), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, &out[0], n, nullptr, nullptr);
+    return out;
+}
+
+// Converts a std::wstring to a Platform::String.
+inline Platform::String^ ToPlatform(std::wstring const& w)
+{
+    return ref new Platform::String(w.c_str());
+}
+
+// Platform::String to std::wstring (empty for null).
+inline std::wstring ToWide(Platform::String^ s)
+{
+    return s ? std::wstring(s->Data()) : std::wstring();
+}

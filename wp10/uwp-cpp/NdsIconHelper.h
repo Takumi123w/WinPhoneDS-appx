@@ -3,6 +3,6 @@
 #include "pch.h"
 
 // Extracts the 32x32 4bpp tiled icon from a Nintendo DS (.nds) ROM banner.
-winrt::Windows::Foundation::IAsyncOperation<
-    winrt::Windows::UI::Xaml::Media::Imaging::WriteableBitmap>
-ExtractNdsIconAsync(winrt::Windows::Storage::StorageFile const& file);
+// Returns null when the ROM has no usable icon.
+concurrency::task<Windows::UI::Xaml::Media::Imaging::WriteableBitmap^>
+ExtractNdsIconAsync(Windows::Storage::StorageFile^ file);

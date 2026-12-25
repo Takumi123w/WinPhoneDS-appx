@@ -3,20 +3,19 @@
 #include "pch.h"
 #include "App.g.h"
 
-namespace winrt::MelonDsUwpCpp::implementation
+namespace MelonDsUwpCpp
 {
-    struct App : AppT<App>
+    ref class App sealed
     {
+    internal:
         App();
-        void OnLaunched(winrt::Windows::ApplicationModel::Activation::LaunchActivatedEventArgs const& e);
-        void OnSuspending(winrt::Windows::Foundation::IInspectable const& sender,
-                          winrt::Windows::ApplicationModel::SuspendingEventArgs const& e);
-        void OnNavigationFailed(winrt::Windows::Foundation::IInspectable const& sender,
-                                winrt::Windows::UI::Xaml::Navigation::NavigationFailedEventArgs const& e);
-    };
-}
 
-namespace winrt::MelonDsUwpCpp::factory_implementation
-{
-    struct App : AppT<App, implementation::App> {};
+    protected:
+        virtual void OnLaunched(Windows::ApplicationModel::Activation::LaunchActivatedEventArgs^ e) override;
+
+    private:
+        void OnSuspending(Platform::Object^ sender, Windows::ApplicationModel::SuspendingEventArgs^ e);
+        void OnNavigationFailed(Platform::Object^ sender,
+                                Windows::UI::Xaml::Navigation::NavigationFailedEventArgs^ e);
+    };
 }

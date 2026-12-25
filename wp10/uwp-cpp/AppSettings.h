@@ -36,6 +36,6 @@ namespace AppSettings
     void SetBool(wchar_t const* key, bool value);
     int32_t GetInt(wchar_t const* key, int32_t defaultValue);
     void SetInt(wchar_t const* key, int32_t value);
-    winrt::hstring GetString(wchar_t const* key, winrt::hstring const& defaultValue);
-    void SetString(wchar_t const* key, winrt::hstring const& value);
+    Platform::String^ GetString(wchar_t const* key, Platform::String^ defaultValue);
+    void SetString(wchar_t const* key, Platform::String^ value);
 }

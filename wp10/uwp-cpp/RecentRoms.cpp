@@ -2,23 +2,27 @@
 #include "AppSettings.h"
 #include "RecentRoms.h"
 
-using namespace winrt;
-using namespace winrt::Windows::Storage;
-using namespace winrt::Windows::Storage::AccessCache;
+using namespace Platform;
+using namespace Windows::Storage;
+using namespace Windows::Storage::AccessCache;
 
 namespace RecentRoms
 {
     namespace
     {
-        hstring Sanitize(hstring const& value)
+        bool IsEmpty(String^ s)
         {
-            std::wstring s(value.c_str());
+            return !s || s->Length() == 0;
+        }
+
+        std::wstring Sanitize(std::wstring s)
+        {
             for (wchar_t& c : s)
             {
                 if (c == L';' || c == L'|' || c == L'\r' || c == L'\n')
                     c = L' ';
             }
-            return hstring(s);
+            return s;
         }
 
         void Save(std::vector<Entry> const& items)
@@ -28,34 +32,35 @@ namespace RecentRoms
             {
                 if (!joined.empty())
                     joined += L';';
-                joined += item.Token.c_str();
+                joined += ToWide(item.Token);
                 joined += L'|';
-                joined += Sanitize(item.Name).c_str();
+                joined += Sanitize(ToWide(item.Name));
                 joined += L'|';
-                joined += Sanitize(item.Path).c_str();
+                joined += Sanitize(ToWide(item.Path));
             }
-            AppSettings::SetString(AppSettings::RecentRomsKey, hstring(joined));
+            AppSettings::SetString(AppSettings::RecentRomsKey, ToPlatform(joined));
         }
 
-        bool IsSameFile(Entry const& rom, hstring const& name, hstring const& path)
+        bool IsSameFile(Entry const& rom, std::wstring const& name, std::wstring const& path)
         {
-            if (!rom.Path.empty() && !path.empty())
-                return _wcsicmp(rom.Path.c_str(), path.c_str()) == 0;
-            return _wcsicmp(rom.Name.c_str(), name.c_str()) == 0;
+            std::wstring romPath = ToWide(rom.Path);
+            if (!romPath.empty() && !path.empty())
+                return _wcsicmp(romPath.c_str(), path.c_str()) == 0;
+            return _wcsicmp(ToWide(rom.Name).c_str(), name.c_str()) == 0;
         }
     }
 
     std::vector<Entry> Load()
     {
         std::vector<Entry> result;
-        hstring raw = AppSettings::GetString(AppSettings::RecentRomsKey, L"");
-        if (raw.empty())
+        String^ raw = AppSettings::GetString(AppSettings::RecentRomsKey, ref new String(L""));
+        if (IsEmpty(raw))
             return result;
 
-        auto fal = StorageApplicationPermissions::FutureAccessList();
-        std::vector<hstring> stale;
+        auto fal = StorageApplicationPermissions::FutureAccessList;
+        std::vector<std::wstring> stale;
 
-        std::wstring data(raw.c_str());
+        std::wstring data = ToWide(raw);
         size_t start = 0;
         while (start <= data.size())
         {
@@ -71,78 +76,102 @@ namespace RecentRoms
             {
                 size_t q = line.find(L'|', p);
                 parts.push_back(line.substr(p, q == std::wstring::npos ? std::wstring::npos : q - p));
-                if (q == std::wstring::npos) break;
+                if (q == std::wstring::npos)
+                    break;
                 p = q + 1;
             }
             if (parts.size() < 2)
                 continue;
 
-            hstring token(parts[0]);
-            if (!fal.ContainsItem(token))
+            String^ token = ToPlatform(parts[0]);
+            if (!fal->ContainsItem(token))
             {
-                stale.push_back(token);
+                stale.push_back(parts[0]);
                 continue;
             }
-            result.push_back({ token, hstring(parts[1]), parts.size() > 2 ? hstring(parts[2]) : hstring() });
+            Entry e;
+            e.Token = token;
+            e.Name = ToPlatform(parts[1]);
+            e.Path = parts.size() > 2 ? ToPlatform(parts[2]) : ref new String(L"");
+            result.push_back(e);
         }
 
         if (!stale.empty())
         {
             for (auto const& token : stale)
             {
-                if (fal.ContainsItem(token))
-                    fal.Remove(token);
+                String^ t = ToPlatform(token);
+                if (fal->ContainsItem(t))
+                    fal->Remove(t);
             }
             Save(result);
         }
         return result;
     }
 
-    hstring Add(StorageFile const& file)
+    String^ Add(StorageFile^ file)
     {
         if (!file)
-            return {};
+            return nullptr;
 
-        hstring name = Sanitize(file.Name());
-        hstring path = Sanitize(file.Path());
+        std::wstring name = Sanitize(ToWide(file->Name));
+        std::wstring path = Sanitize(ToWide(file->Path));
         auto items = Load();
-        auto fal = StorageApplicationPermissions::FutureAccessList();
+        auto fal = StorageApplicationPermissions::FutureAccessList;
 
-        items.erase(std::remove_if(items.begin(), items.end(), [&](Entry const& old) {
-            if (!IsSameFile(old, name, path))
-                return false;
-            if (fal.ContainsItem(old.Token))
-                fal.Remove(old.Token);
-            return true;
-        }), items.end());
+        std::vector<Entry> kept;
+        for (auto const& old : items)
+        {
+            if (IsSameFile(old, name, path))
+            {
+                if (fal->ContainsItem(old.Token))
+                    fal->Remove(old.Token);
+                continue;
+            }
+            kept.push_back(old);
+        }
 
-        hstring token = fal.Add(file);
-        items.insert(items.begin(), { token, name, path });
-        Save(items);
+        String^ token = fal->Add(file);
+        Entry added;
+        added.Token = token;
+        added.Name = ToPlatform(name);
+        added.Path = ToPlatform(path);
+        kept.insert(kept.begin(), added);
+        Save(kept);
         return token;
     }
 
-    void Touch(hstring const& token)
+    void Touch(String^ token)
     {
         auto items = Load();
-        auto it = std::find_if(items.begin(), items.end(), [&](Entry const& r) { return r.Token == token; });
-        if (it == items.end() || it == items.begin())
-            return;
-        Entry rom = *it;
-        items.erase(it);
-        items.insert(items.begin(), rom);
-        Save(items);
+        for (size_t i = 0; i < items.size(); i++)
+        {
+            if (ToWide(items[i].Token) == ToWide(token))
+            {
+                if (i == 0)
+                    return;
+                Entry rom = items[i];
+                items.erase(items.begin() + i);
+                items.insert(items.begin(), rom);
+                Save(items);
+                return;
+            }
+        }
     }
 
-    void Remove(hstring const& token)
+    void Remove(String^ token)
     {
         auto items = Load();
-        items.erase(std::remove_if(items.begin(), items.end(), [&](Entry const& r) { return r.Token == token; }),
-                    items.end());
-        auto fal = StorageApplicationPermissions::FutureAccessList();
-        if (fal.ContainsItem(token))
-            fal.Remove(token);
-        Save(items);
+        std::vector<Entry> kept;
+        for (auto const& r : items)
+        {
+            if (ToWide(r.Token) != ToWide(token))
+                kept.push_back(r);
+        }
+        auto fal = StorageApplicationPermissions::FutureAccessList;
+        if (fal->ContainsItem(token))
+            fal->Remove(token);
+        Save(kept);
     }
 
     void Clear()
