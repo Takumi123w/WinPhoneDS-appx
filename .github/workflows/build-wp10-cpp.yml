@@ -109,12 +109,16 @@ jobs:
       - name: Diagnose XAML targets (temporary)
         shell: pwsh
         run: |
-          $vct = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
-          $root = Split-Path (Split-Path $vct)
-          $vcTargets = Get-ChildItem -Path (Join-Path $root "Microsoft\VC") -Recurse -Filter "Microsoft.Cpp*.targets" -ErrorAction SilentlyContinue
-          $vcTargets | ForEach-Object { Write-Host "TARGET: $($_.FullName)" }
-          Get-ChildItem -Path (Join-Path $root "Microsoft\VC") -Recurse -Include "*Xaml*","*UWP*","*WinRT*" -ErrorAction SilentlyContinue | Select-Object -First 80 | ForEach-Object { Write-Host "XAMLFILE: $($_.FullName)" }
-          Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter "XamlCompiler*.exe" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "XAMLCOMPILER: $($_.FullName)" }
+          $base = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\MSBuild\Microsoft\VC"
+          Write-Host "BASE_EXISTS: $(Test-Path $base)"
+          $t = @(Get-ChildItem -Path $base -Recurse -Filter "*.targets" -ErrorAction SilentlyContinue)
+          Write-Host "TARGETS_COUNT: $($t.Count)"
+          foreach ($f in $t) { if ($f.Name -match 'Xaml|UWP|WinRT|Cpp\.Common|Cpp\.targets|Default') { Write-Host "TARGET: $($f.FullName)" } }
+          $x = @(Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "XamlCompiler*" -ErrorAction SilentlyContinue)
+          Write-Host "XAMLCOMPILER_COUNT: $($x.Count)"
+          foreach ($f in $x) { Write-Host "XAMLCOMPILER: $($f.FullName)" }
+          $g = @(Get-ChildItem -Path "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\MSBuild" -Recurse -Filter "*.xaml*" -ErrorAction SilentlyContinue | Select-Object -First 20)
+          foreach ($f in $g) { Write-Host "XAMLPROP: $($f.FullName)" }
 
       - name: Build ARM C++/WinRT .appx package
         shell: pwsh
