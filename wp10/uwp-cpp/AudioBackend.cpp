@@ -237,7 +237,7 @@ namespace MelonDsUwpCpp
             TimeSpan duration{ static_cast<int64_t>(frames) * TicksPerSecond /
                                static_cast<int64_t>(m_sampleRate.load()) };
             sample.Duration(duration);
-            m_timestamp = TimeSpan{ m_timestamp.count + duration.count };
+            m_timestamp = TimeSpan{ m_timestamp.count() + duration.count() };
             args.Request().Sample(sample);
         }
         catch (...)

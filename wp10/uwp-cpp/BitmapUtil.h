@@ -22,8 +22,7 @@ inline void CopyToWriteableBitmap(
     if (buffer.Capacity() < byteCount)
         return;
 
-    winrt::com_ptr<IBufferByteAccess> byteAccess;
-    winrt::check_hresult(winrt::get_abi(buffer)->QueryInterface(IID_PPV_ARGS(byteAccess.put())));
+    auto byteAccess = buffer.as<IBufferByteAccess>();
     uint8_t* dst = nullptr;
     winrt::check_hresult(byteAccess->Buffer(&dst));
     std::memcpy(dst, pixels, byteCount);
@@ -39,8 +38,7 @@ inline void CopyToBuffer(
     if (!buffer || !pixels || byteCount == 0)
         return;
 
-    winrt::com_ptr<IBufferByteAccess> byteAccess;
-    winrt::check_hresult(winrt::get_abi(buffer)->QueryInterface(IID_PPV_ARGS(byteAccess.put())));
+    auto byteAccess = buffer.as<IBufferByteAccess>();
     uint8_t* dst = nullptr;
     winrt::check_hresult(byteAccess->Buffer(&dst));
     std::memcpy(dst, pixels, byteCount);
