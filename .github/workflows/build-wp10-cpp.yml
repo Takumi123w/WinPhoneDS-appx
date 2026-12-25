@@ -106,13 +106,14 @@ jobs:
       - name: Restore C++/WinRT NuGet package
         run: nuget restore wp10/uwp-cpp/packages.config -PackagesDirectory "$env:GITHUB_WORKSPACE/packages"
 
-      - name: Dump XAML targets (temporary)
+      - name: Locate platform.winmd (temporary)
         shell: pwsh
         run: |
-          $f = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\MSBuild\Microsoft\WindowsXaml\v17.0\8.2\Microsoft.Windows.UI.Xaml.Common.targets"
-          $lines = Get-Content $f
-          for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match 'winmd|Winmd|WinMD|Metadata|Reference|XamlCompiler') { Write-Host ("XT" + ($i+1) + ": " + $lines[$i]) } }
-          for ($i = 240; $i -lt [Math]::Min(280, $lines.Count); $i++) { Write-Host ("XL" + ($i+1) + ": " + $lines[$i]) }
+          $roots = @("C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC", "C:\Program Files (x86)\Windows Kits\10")
+          foreach ($r in $roots) {
+            Get-ChildItem -Path $r -Recurse -Filter platform.winmd -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("PW: " + $_.FullName) }
+          }
+          Write-Host "PW-done"
 
       - name: Build ARM C++/WinRT .appx package
         shell: pwsh
