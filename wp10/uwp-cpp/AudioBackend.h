@@ -57,7 +57,7 @@ namespace MelonDsUwpCpp
         int32_t m_syncMaxFrames = 0;
         int32_t m_latencyMs = 50;
         uint32_t m_sessionId = 0;
-        winrt::TimeSpan m_timestamp{ 0 };
+        winrt::Windows::Foundation::TimeSpan m_timestamp{ 0 };
         int16_t m_lastL = 0;
         int16_t m_lastR = 0;
         std::vector<int16_t> m_graphSamples;
