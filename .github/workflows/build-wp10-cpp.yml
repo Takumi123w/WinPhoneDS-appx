@@ -84,7 +84,9 @@ jobs:
           [xml]$manifest = Get-Content $manifestPath
           $runNumber = [int]"${{ github.run_number }}"
           $runAttempt = [int]"${{ github.run_attempt }}"
-          if ($runNumber -gt 65535) { throw "github.run_number exceeds UWP uint16 limit" }
+          if (($runNumber -gt 65535) -or ((10000 + $runNumber) -gt 65535)) {
+            throw "github.run_number exceeds UWP uint16 limit"
+          }
           $newVersion = "1.0.$(10000 + $runNumber).$runAttempt"
           $manifest.Package.Identity.Version = $newVersion
           $manifest.Save((Resolve-Path $manifestPath))
@@ -97,6 +99,9 @@ jobs:
           if (-not (Test-Path $pfxPath)) { throw "Missing $pfxPath" }
           $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path $pfxPath), "lumia123")
           Write-Host "Using signing certificate (Thumbprint: $($cert.Thumbprint), Expires: $($cert.NotAfter))"
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
 
       - name: Restore NuGet packages
         run: msbuild wp10/uwp-cpp/MelonDsUwpCpp.vcxproj /t:Restore /p:Configuration=Release /p:Platform=ARM
@@ -116,7 +121,7 @@ jobs:
       - name: Verify package contents (no C#, ANGLE present)
         shell: pwsh
         run: |
-          $pkg = Get-ChildItem -Path wp10/uwp-cpp/AppPackages -Recurse -Filter *.appx |
+          $pkg = Get-ChildItem -Path wp10/uwp-cpp -Recurse -Filter *.appx |
             Where-Object { $_.Name -notlike "*Dependencies*" } | Select-Object -First 1
           if (-not $pkg) { throw "No .appx produced" }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -126,9 +131,6 @@ jobs:
           Write-Host "Built package: $($pkg.Name)"
           foreach ($req in @("libEGL.dll", "libGLESv2.dll", "MelonDsUwpCpp.exe")) {
             if ($names -notcontains $req) { throw "$req missing from package root" }
-          }
-          if ($names | Where-Object { $_ -like "*.dll" -and $_ -notlike "libEGL.dll" -and $_ -notlike "libGLESv2.dll" -and $_ -notlike "*CppWinRT*" }) {
-            # Any extra native DLLs are fine; no managed assemblies are allowed.
           }
           if ($names | Where-Object { $_ -match "winphoneds|System\..*\.dll|mscorlib" }) {
             throw "Managed/C# component found in C++ package"
@@ -140,6 +142,6 @@ jobs:
         with:
           name: winphoneds-cpp-arm-jit-appx
           path: |
-            wp10/uwp-cpp/AppPackages/**/*.appx
-            wp10/uwp-cpp/AppPackages/**/*.cer
+            wp10/uwp-cpp/**/*.appx
+            wp10/uwp-cpp/**/*.cer
             wp10/uwp-cpp/melonDS_SigningKey.cer
