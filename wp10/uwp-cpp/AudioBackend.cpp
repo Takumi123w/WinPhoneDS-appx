@@ -2,11 +2,12 @@
 
 namespace
 {
-    // AudioGraph implements IClosable; Close is not projected directly in C++/CX.
+    // C++/CX does not project AudioGraph::Close; stopping the graph and dropping the
+    // last reference releases it.
     void CloseGraph(Windows::Media::Audio::AudioGraph^ graph)
     {
         if (graph)
-            safe_cast<Windows::Foundation::IClosable^>(graph)->Close();
+            graph->Stop();
     }
 }
 
