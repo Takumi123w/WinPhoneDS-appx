@@ -1,4 +1,15 @@
 #include "pch.h"
+
+namespace
+{
+    // AudioGraph implements IClosable; Close is not projected directly in C++/CX.
+    void CloseGraph(Windows::Media::Audio::AudioGraph^ graph)
+    {
+        if (graph)
+            safe_cast<Windows::Foundation::IClosable^>(graph)->Close();
+    }
+}
+
 #include "BitmapUtil.h"
 #include "AudioBackend.h"
 
@@ -130,7 +141,7 @@ namespace MelonDsUwpCpp
             if (sessionId != self->m_sessionId)
             {
                 if (createResult->Status == AudioGraphCreationStatus::Success && createResult->Graph)
-                    createResult->Graph->Close();
+                    CloseGraph(createResult->Graph);
                 return task_from_result();
             }
             if (createResult->Status != AudioGraphCreationStatus::Success)
@@ -142,12 +153,12 @@ namespace MelonDsUwpCpp
             {
                 if (sessionId != self->m_sessionId)
                 {
-                    graph->Close();
+                    CloseGraph(graph);
                     return;
                 }
                 if (outputResult->Status != AudioDeviceNodeCreationStatus::Success)
                 {
-                    graph->Close();
+                    CloseGraph(graph);
                     return;
                 }
 
@@ -332,7 +343,7 @@ namespace MelonDsUwpCpp
             {
                 m_audioGraph->QuantumStarted -= m_graphToken;
                 m_audioGraph->Stop();
-                m_audioGraph->Close();
+                CloseGraph(m_audioGraph);
             }
             catch (...) {}
             m_audioGraph = nullptr;

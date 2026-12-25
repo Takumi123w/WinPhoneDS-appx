@@ -146,3 +146,11 @@ jobs:
             wp10/uwp-cpp/**/*.appx
             wp10/uwp-cpp/**/*.cer
             wp10/uwp-cpp/melonDS_SigningKey.cer
+
+      - name: List generated XAML headers (temporary)
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "wp10\uwp-cpp" -Recurse -Filter "*.g.h" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("GH: " + $_.FullName) }
+          Get-ChildItem -Path "wp10\uwp-cpp" -Recurse -Directory -Filter "Generated*" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("GD: " + $_.FullName) }
+          Write-Host "GH-done"
