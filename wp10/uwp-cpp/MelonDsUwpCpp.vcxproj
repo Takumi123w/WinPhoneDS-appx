@@ -55,13 +55,15 @@
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <WarningLevel>Level4</WarningLevel>
       <Optimization Condition="'$(Configuration)'=='Release'">MaxSpeed</Optimization>
-      <!-- UWP/AppContainer cannot load the VC runtime DLLs: link CRT statically. -->
+      <!-- C++/CX (/ZW) requires the dynamic CRT (/MD); /MT is rejected with D8016. -->
       <RuntimeLibrary Condition="'$(Configuration)'=='Release'">MultiThreadedDLL</RuntimeLibrary>
       <RuntimeLibrary Condition="'$(Configuration)'=='Debug'">MultiThreadedDebugDLL</RuntimeLibrary>
       <LanguageStandard>stdcpp17</LanguageStandard>
       <CompileAsWinRT>true</CompileAsWinRT>
       <PreprocessorDefinitions>MELONDS_BRIDGE_STATIC;_UNICODE;UNICODE;WINAPI_FAMILY=WINAPI_FAMILY_APP;NOMINMAX;WIN32_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ProjectDir)..\bridge;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <!-- platform.winmd (C++/CX) lives in the store references folders. -->
+      <AdditionalUsingDirectories>$(VC_ReferencesPath_ARM);$(VCToolsInstallDir)lib\store\references;$(VCToolsInstallDir)lib\arm\store\references;%(AdditionalUsingDirectories)</AdditionalUsingDirectories>
       <AdditionalOptions>/Zc:char8_t- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
