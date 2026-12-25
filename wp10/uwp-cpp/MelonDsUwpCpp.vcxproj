@@ -138,7 +138,6 @@
   <ItemGroup>
     <None Include="packages.config" />
   </ItemGroup>
-  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.UWP.targets" Condition="Exists('$(VCTargetsPath)\Microsoft.Cpp.UWP.targets')" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
     <Import Project="$(CppWinRtPackageDir)build\native\Microsoft.Windows.CppWinRT.targets" Condition="Exists('$(CppWinRtPackageDir)build\native\Microsoft.Windows.CppWinRT.targets')" />
