@@ -139,6 +139,7 @@
     <None Include="packages.config" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v17.0\8.21\Microsoft.Windows.UI.Xaml.Common.Targets" Condition="Exists('$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v17.0\8.21\Microsoft.Windows.UI.Xaml.Common.Targets')" />
   <ImportGroup Label="ExtensionTargets">
     <Import Project="$(CppWinRtPackageDir)build\native\Microsoft.Windows.CppWinRT.targets" Condition="Exists('$(CppWinRtPackageDir)build\native\Microsoft.Windows.CppWinRT.targets')" />
   </ImportGroup>
