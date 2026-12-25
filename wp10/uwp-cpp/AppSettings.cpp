@@ -2,6 +2,7 @@
 #include "AppSettings.h"
 
 using namespace winrt;
+using namespace winrt::Windows::Foundation::Collections;
 using namespace winrt::Windows::Storage;
 
 namespace AppSettings

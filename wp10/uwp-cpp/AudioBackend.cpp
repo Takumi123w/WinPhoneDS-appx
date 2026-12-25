@@ -16,7 +16,7 @@ using namespace winrt::Windows::UI::Xaml::Controls;
 // ABI interface exposed by AudioFrame's IMemoryBufferReference.
 struct __declspec(uuid("5B0D3235-4DBA-4D44-865E-8F1D0E4FD04D")) IMemoryBufferByteAccess : ::IUnknown
 {
-    virtual HRESULT __stdcall GetBuffer(byte** value, uint32_t* capacity) = 0;
+    virtual HRESULT __stdcall GetBuffer(uint8_t** value, uint32_t* capacity) = 0;
 };
 
 namespace MelonDsUwpCpp
@@ -231,10 +231,13 @@ namespace MelonDsUwpCpp
             uint32_t byteCount = static_cast<uint32_t>(frames) * 4;
             auto buffer = Buffer(byteCount);
             CopyToBuffer(buffer, shorts.data(), byteCount);
+            // TimeSpan counts 100 ns ticks.
+            constexpr int64_t TicksPerSecond = 10000000;
             auto sample = MediaStreamSample::CreateFromBuffer(buffer, m_timestamp);
-            sample.Duration(TimeSpan::FromTicks(static_cast<int64_t>(frames) * TimeSpan::TicksPerSecond /
-                                                static_cast<int64_t>(m_sampleRate)));
-            m_timestamp += sample.Duration();
+            TimeSpan duration{ static_cast<int64_t>(frames) * TicksPerSecond /
+                               static_cast<int64_t>(m_sampleRate.load()) };
+            sample.Duration(duration);
+            m_timestamp = TimeSpan{ m_timestamp.count + duration.count };
             args.Request().Sample(sample);
         }
         catch (...)
@@ -243,7 +246,7 @@ namespace MelonDsUwpCpp
         }
     }
 
-    void AudioBackend::AudioGraph_QuantumStarted(AudioGraph const& sender, IInspectable const&)
+    void AudioBackend::AudioGraph_QuantumStarted(AudioGraph const& sender, winrt::Windows::Foundation::IInspectable const&)
     {
         if (!m_active || !m_inputNode)
             return;
@@ -268,10 +271,12 @@ namespace MelonDsUwpCpp
             }
 
             AudioFrame audioFrame(static_cast<uint32_t>(totalSamples * sizeof(float)));
-            auto memRef = audioFrame.CreateReference();
+            // The locked buffer and its reference must stay alive until the samples are written.
+            auto audioBuffer = audioFrame.LockBuffer(AudioBufferAccessMode::Write);
+            auto memRef = audioBuffer.CreateReference();
             com_ptr<IMemoryBufferByteAccess> byteAccess;
             check_hresult(winrt::get_abi(memRef)->QueryInterface(IID_PPV_ARGS(byteAccess.put())));
-            byte* raw = nullptr;
+            uint8_t* raw = nullptr;
             uint32_t capacity = 0;
             check_hresult(byteAccess->GetBuffer(&raw, &capacity));
             auto out = reinterpret_cast<float*>(raw);
