@@ -9,9 +9,9 @@ namespace winrt::MelonDsUwpCpp::implementation
     {
         App();
         void OnLaunched(winrt::Windows::ApplicationModel::Activation::LaunchActivatedEventArgs const& e);
-        void OnSuspending(IInspectable const& sender,
+        void OnSuspending(winrt::Windows::Foundation::IInspectable const& sender,
                           winrt::Windows::ApplicationModel::SuspendingEventArgs const& e);
-        void OnNavigationFailed(IInspectable const& sender,
+        void OnNavigationFailed(winrt::Windows::Foundation::IInspectable const& sender,
                                 winrt::Windows::UI::Xaml::Navigation::NavigationFailedEventArgs const& e);
     };
 }

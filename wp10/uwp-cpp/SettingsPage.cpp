@@ -33,7 +33,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         {
             return SolidColorBrush(Colors::White());
         }
-        hstring TagText(IInspectable const& sender, hstring const& fallback)
+        hstring TagText(winrt::Windows::Foundation::IInspectable const& sender, hstring const& fallback)
         {
             auto element = sender.try_as<FrameworkElement>();
             if (!element)
@@ -115,7 +115,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         SetOptionState(RenderAngleBorder(), RenderAngleButton(), isAngle);
     }
 
-    void SettingsPage::BackButton_Click(IInspectable const&, RoutedEventArgs const&)
+    void SettingsPage::BackButton_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         if (Frame().CanGoBack())
             Frame().GoBack();
@@ -123,19 +123,19 @@ namespace winrt::MelonDsUwpCpp::implementation
             Frame().Navigate(xaml_typename<MelonDsUwpCpp::StartPage>());
     }
 
-    void SettingsPage::DefaultKeypadSwitch_Toggled(IInspectable const&, RoutedEventArgs const&)
+    void SettingsPage::DefaultKeypadSwitch_Toggled(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         if (!m_isLoading)
             AppSettings::SetBool(AppSettings::ShowKeypadDefaultKey, DefaultKeypadSwitch().IsOn());
     }
 
-    void SettingsPage::AudioEnabledSwitch_Toggled(IInspectable const&, RoutedEventArgs const&)
+    void SettingsPage::AudioEnabledSwitch_Toggled(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         if (!m_isLoading)
             AppSettings::SetBool(AppSettings::AudioEnabledKey, AudioEnabledSwitch().IsOn());
     }
 
-    void SettingsPage::AudioModeButton_Click(IInspectable const& sender, RoutedEventArgs const&)
+    void SettingsPage::AudioModeButton_Click(winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&)
     {
         hstring mode = TagText(sender, AppSettings::AudioModeMss);
         if (mode != AppSettings::AudioModeGraph)
@@ -144,14 +144,14 @@ namespace winrt::MelonDsUwpCpp::implementation
         ApplyAudioModeUI(mode);
     }
 
-    void SettingsPage::AudioSyncButton_Click(IInspectable const& sender, RoutedEventArgs const&)
+    void SettingsPage::AudioSyncButton_Click(winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&)
     {
         bool syncEnabled = TagText(sender, L"sync") != L"nonsync";
         AppSettings::SetBool(AppSettings::AudioSyncKey, syncEnabled);
         ApplyAudioSyncUI(syncEnabled);
     }
 
-    void SettingsPage::AudioLatencyButton_Click(IInspectable const& sender, RoutedEventArgs const&)
+    void SettingsPage::AudioLatencyButton_Click(winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&)
     {
         int32_t ms = AppSettings::DefaultAudioLatencyMs;
         try { ms = std::stoi(std::wstring(TagText(sender, L"50").c_str())); }
@@ -162,7 +162,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         ApplyAudioLatencyUI(ms);
     }
 
-    void SettingsPage::AudioSampleRateButton_Click(IInspectable const& sender, RoutedEventArgs const&)
+    void SettingsPage::AudioSampleRateButton_Click(winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&)
     {
         int32_t rate = AppSettings::DefaultAudioSampleRate;
         try { rate = std::stoi(std::wstring(TagText(sender, L"48000").c_str())); }
@@ -173,7 +173,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         ApplyAudioSampleRateUI(rate);
     }
 
-    void SettingsPage::AudioInterpButton_Click(IInspectable const& sender, RoutedEventArgs const&)
+    void SettingsPage::AudioInterpButton_Click(winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&)
     {
         int32_t interp = AppSettings::DefaultAudioInterp;
         try { interp = std::stoi(std::wstring(TagText(sender, L"0").c_str())); }
@@ -184,7 +184,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         ApplyAudioInterpUI(interp);
     }
 
-    void SettingsPage::RenderModeButton_Click(IInspectable const& sender, RoutedEventArgs const&)
+    void SettingsPage::RenderModeButton_Click(winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&)
     {
         hstring mode = TagText(sender, AppSettings::RenderModeCpuGpu);
         if (mode != AppSettings::RenderModeCpu && mode != AppSettings::RenderModeAngle)

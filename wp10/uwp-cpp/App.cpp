@@ -23,7 +23,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         Suspending({ this, &App::OnSuspending });
 
 #if defined _DEBUG && !defined DISABLE_XAML_GENERATED_BREAK_ON_UNHANDLED_EXCEPTION
-        UnhandledException([](IInspectable const&, UnhandledExceptionEventArgs const& e) {
+        UnhandledException([](winrt::Windows::Foundation::IInspectable const&, UnhandledExceptionEventArgs const& e) {
             if (IsDebuggerPresent())
             {
                 auto message = e.Message();
@@ -63,13 +63,13 @@ namespace winrt::MelonDsUwpCpp::implementation
         Window::Current().Activate();
     }
 
-    void App::OnSuspending(IInspectable const&, SuspendingEventArgs const& e)
+    void App::OnSuspending(winrt::Windows::Foundation::IInspectable const&, SuspendingEventArgs const& e)
     {
         auto deferral = e.SuspendingOperation().GetDeferral();
         deferral.Complete();
     }
 
-    void App::OnNavigationFailed(IInspectable const&, NavigationFailedEventArgs const& e)
+    void App::OnNavigationFailed(winrt::Windows::Foundation::IInspectable const&, NavigationFailedEventArgs const& e)
     {
         throw hresult_error(E_FAIL, hstring(L"Failed to load Page ") + e.SourcePageType().Name);
     }

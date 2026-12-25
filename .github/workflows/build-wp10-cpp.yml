@@ -110,6 +110,7 @@ jobs:
         shell: pwsh
         run: |
           msbuild wp10/uwp-cpp/MelonDsUwpCpp.vcxproj `
+            /v:detailed `
             /p:Configuration=Release `
             /p:Platform=ARM `
             /p:AppxBundle=Never `

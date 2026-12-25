@@ -11,12 +11,12 @@ namespace winrt::MelonDsUwpCpp::implementation
         StartPage();
 
         void OnNavigatedTo(winrt::Windows::UI::Xaml::Navigation::NavigationEventArgs const& e);
-        void AppSettingsButton_Click(IInspectable const& sender,
+        void AppSettingsButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
                                      winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void OpenRomButton_Click(IInspectable const& sender,
+        void OpenRomButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
                                  winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
         void RecentList_SelectionChanged(
-            IInspectable const& sender,
+            winrt::Windows::Foundation::IInspectable const& sender,
             winrt::Windows::UI::Xaml::Controls::SelectionChangedEventArgs const& e);
 
     private:
@@ -24,7 +24,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         winrt::fire_and_forget SelectRomAsync(winrt::hstring const& token);
         winrt::fire_and_forget LoadIconsAsync(std::vector<RecentRoms::Entry> items);
         void Refresh();
-        void RemoveRomButton_Click(IInspectable const& sender,
+        void RemoveRomButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
                                    winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
 
         std::map<winrt::hstring, winrt::Windows::UI::Xaml::Controls::Image> m_iconImages;

@@ -39,7 +39,7 @@ namespace winrt::MelonDsUwpCpp::implementation
             return hstring(s);
         }
 
-        int32_t ParseIntTag(IInspectable const& sender, int32_t fallback)
+        int32_t ParseIntTag(winrt::Windows::Foundation::IInspectable const& sender, int32_t fallback)
         {
             auto element = sender.try_as<FrameworkElement>();
             if (!element)
@@ -151,7 +151,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         }
     }
 
-    void MainPage::OnRendering(IInspectable const&, IInspectable const&)
+    void MainPage::OnRendering(winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&)
     {
         if (!m_running)
             return;
@@ -294,7 +294,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         catch (...) {}
     }
 
-    void MainPage::ScreenHost_SizeChanged(IInspectable const&, SizeChangedEventArgs const&)
+    void MainPage::ScreenHost_SizeChanged(winrt::Windows::Foundation::IInspectable const&, SizeChangedEventArgs const&)
     {
         UpdateGpuScreenSize();
     }
@@ -323,7 +323,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         PerfOverlayToggleItem().IsChecked(visible);
     }
 
-    void MainPage::PerfOverlayToggleItem_Click(IInspectable const&, RoutedEventArgs const&)
+    void MainPage::PerfOverlayToggleItem_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         bool visible = PerfOverlayToggleItem().IsChecked();
         AppSettings::SetBool(AppSettings::PerfOverlayKey, visible);
@@ -336,7 +336,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         KeypadToggleItem().IsChecked(visible);
     }
 
-    void MainPage::KeypadToggleItem_Click(IInspectable const&, RoutedEventArgs const&)
+    void MainPage::KeypadToggleItem_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         bool visible = KeypadToggleItem().IsChecked();
         ApplyKeypadVisibility(visible);
@@ -358,7 +358,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         Frameskip4Item().IsChecked(value == 4);
     }
 
-    void MainPage::FrameskipItem_Click(IInspectable const& sender, RoutedEventArgs const&)
+    void MainPage::FrameskipItem_Click(winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&)
     {
         int32_t value = ParseIntTag(sender, AppSettings::FrameskipDynamic);
         if (value < AppSettings::FrameskipDynamic || value > 4)
@@ -376,7 +376,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         AudioModeGraphItem().IsChecked(useGraph);
     }
 
-    void MainPage::AudioModeItem_Click(IInspectable const& sender, RoutedEventArgs const&)
+    void MainPage::AudioModeItem_Click(winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&)
     {
         auto item = sender.try_as<FrameworkElement>();
         hstring mode = item ? unbox_value_or<hstring>(item.Tag(), AppSettings::AudioModeMss)
@@ -440,7 +440,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         }
     }
 
-    void MainPage::SetKeyFromTag(IInspectable const& sender, int pressed)
+    void MainPage::SetKeyFromTag(winrt::Windows::Foundation::IInspectable const& sender, int pressed)
     {
         int key = ParseIntTag(sender, -1);
         if (key < 0 || key > 11)
@@ -448,25 +448,25 @@ namespace winrt::MelonDsUwpCpp::implementation
         mel_set_key(key, pressed);
     }
 
-    void MainPage::Key_PointerPressed(IInspectable const& sender, PointerRoutedEventArgs const& e)
+    void MainPage::Key_PointerPressed(winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e)
     {
         SetKeyFromTag(sender, 1);
         Capture(sender.try_as<UIElement>(), e, true);
     }
 
-    void MainPage::Key_PointerReleased(IInspectable const& sender, PointerRoutedEventArgs const& e)
+    void MainPage::Key_PointerReleased(winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e)
     {
         SetKeyFromTag(sender, 0);
         Capture(sender.try_as<UIElement>(), e, false);
     }
 
-    void MainPage::Screen_PointerPressed(IInspectable const& sender, PointerRoutedEventArgs const& e)
+    void MainPage::Screen_PointerPressed(winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e)
     {
         Capture(sender.try_as<UIElement>(), e, true);
         SetTouch(e, 1);
     }
 
-    void MainPage::Screen_PointerMoved(IInspectable const& sender, PointerRoutedEventArgs const& e)
+    void MainPage::Screen_PointerMoved(winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e)
     {
         if (!e.Pointer().IsInContact())
             return;
@@ -474,7 +474,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         SetTouch(e, 1);
     }
 
-    void MainPage::Screen_PointerReleased(IInspectable const& sender, PointerRoutedEventArgs const& e)
+    void MainPage::Screen_PointerReleased(winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e)
     {
         Capture(sender.try_as<UIElement>(), e, false);
         mel_set_touch(0, 0, 0);
@@ -512,7 +512,7 @@ namespace winrt::MelonDsUwpCpp::implementation
             mel_set_touch(x, y, pressed);
     }
 
-    void MainPage::GamesButton_Click(IInspectable const&, RoutedEventArgs const&)
+    void MainPage::GamesButton_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         m_navigatingAway = true;
         StopEmulation();
@@ -559,22 +559,22 @@ namespace winrt::MelonDsUwpCpp::implementation
         StatusText().Text(hstring(L"Emulator log copied (" + std::to_wstring(text.size()) + L" chars). Paste it in the chat."));
     }
 
-    void MainPage::LogButton_Click(IInspectable const&, RoutedEventArgs const&)
+    void MainPage::LogButton_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         ShowLogAsync();
     }
 
-    void MainPage::CloseLogButton_Click(IInspectable const&, RoutedEventArgs const&)
+    void MainPage::CloseLogButton_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         LogOverlay().Visibility(Visibility::Collapsed);
     }
 
-    void MainPage::CopyLogButton_Click(IInspectable const&, RoutedEventArgs const&)
+    void MainPage::CopyLogButton_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         CopyLogAsync();
     }
 
-    void MainPage::MainPage_Unloaded(IInspectable const&, RoutedEventArgs const&)
+    void MainPage::MainPage_Unloaded(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         m_navigatingAway = true;
         StopEmulation();

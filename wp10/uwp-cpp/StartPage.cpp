@@ -31,7 +31,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         Refresh();
     }
 
-    void StartPage::AppSettingsButton_Click(IInspectable const&, RoutedEventArgs const&)
+    void StartPage::AppSettingsButton_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         Frame().Navigate(xaml_typename<MelonDsUwpCpp::SettingsPage>());
     }
@@ -163,7 +163,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         }
     }
 
-    void StartPage::OpenRomButton_Click(IInspectable const&, RoutedEventArgs const&)
+    void StartPage::OpenRomButton_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         OpenRomAsync();
     }
@@ -186,7 +186,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         Frame().Navigate(xaml_typename<MelonDsUwpCpp::MainPage>(), box_value(token));
     }
 
-    void StartPage::RecentList_SelectionChanged(IInspectable const&, SelectionChangedEventArgs const& e)
+    void StartPage::RecentList_SelectionChanged(winrt::Windows::Foundation::IInspectable const&, SelectionChangedEventArgs const& e)
     {
         RecentList().SelectedItem(nullptr);
         if (e.AddedItems().Size() == 0)
@@ -224,7 +224,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         }
     }
 
-    void StartPage::RemoveRomButton_Click(IInspectable const& sender, RoutedEventArgs const&)
+    void StartPage::RemoveRomButton_Click(winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&)
     {
         auto button = sender.try_as<FrameworkElement>();
         if (!button)

@@ -13,38 +13,38 @@ namespace winrt::MelonDsUwpCpp::implementation
         ~MainPage();
 
         void OnNavigatedTo(winrt::Windows::UI::Xaml::Navigation::NavigationEventArgs const& e);
-        void MainPage_Unloaded(IInspectable const& sender,
+        void MainPage_Unloaded(winrt::Windows::Foundation::IInspectable const& sender,
                                winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
 
-        void GamesButton_Click(IInspectable const& sender,
+        void GamesButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
                                winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void LogButton_Click(IInspectable const& sender,
+        void LogButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
                              winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void CloseLogButton_Click(IInspectable const& sender,
+        void CloseLogButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
                                   winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void CopyLogButton_Click(IInspectable const& sender,
+        void CopyLogButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
                                  winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
 
-        void PerfOverlayToggleItem_Click(IInspectable const& sender,
+        void PerfOverlayToggleItem_Click(winrt::Windows::Foundation::IInspectable const& sender,
                                          winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void KeypadToggleItem_Click(IInspectable const& sender,
+        void KeypadToggleItem_Click(winrt::Windows::Foundation::IInspectable const& sender,
                                     winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void FrameskipItem_Click(IInspectable const& sender,
+        void FrameskipItem_Click(winrt::Windows::Foundation::IInspectable const& sender,
                                  winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void AudioModeItem_Click(IInspectable const& sender,
+        void AudioModeItem_Click(winrt::Windows::Foundation::IInspectable const& sender,
                                  winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
 
-        void ScreenHost_SizeChanged(IInspectable const& sender,
+        void ScreenHost_SizeChanged(winrt::Windows::Foundation::IInspectable const& sender,
                                     winrt::Windows::UI::Xaml::SizeChangedEventArgs const& e);
-        void Key_PointerPressed(IInspectable const& sender,
+        void Key_PointerPressed(winrt::Windows::Foundation::IInspectable const& sender,
                                 winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e);
-        void Key_PointerReleased(IInspectable const& sender,
+        void Key_PointerReleased(winrt::Windows::Foundation::IInspectable const& sender,
                                  winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e);
-        void Screen_PointerPressed(IInspectable const& sender,
+        void Screen_PointerPressed(winrt::Windows::Foundation::IInspectable const& sender,
                                    winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e);
-        void Screen_PointerMoved(IInspectable const& sender,
+        void Screen_PointerMoved(winrt::Windows::Foundation::IInspectable const& sender,
                                  winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e);
-        void Screen_PointerReleased(IInspectable const& sender,
+        void Screen_PointerReleased(winrt::Windows::Foundation::IInspectable const& sender,
                                     winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e);
 
     private:
@@ -52,7 +52,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         winrt::fire_and_forget ShowLogAsync();
         winrt::fire_and_forget CopyLogAsync();
 
-        void OnRendering(IInspectable const& sender, IInspectable const& args);
+        void OnRendering(winrt::Windows::Foundation::IInspectable const& sender, winrt::Windows::Foundation::IInspectable const& args);
         void PresentCpuFrame();
         void InitRenderPresenter();
         void SwitchToCpuPresenter();
@@ -68,7 +68,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         static void Capture(winrt::Windows::UI::Xaml::UIElement const& element,
                             winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e,
                             bool capture);
-        void SetKeyFromTag(IInspectable const& sender, int pressed);
+        void SetKeyFromTag(winrt::Windows::Foundation::IInspectable const& sender, int pressed);
         void SetTouch(winrt::Windows::UI::Xaml::Input::PointerRoutedEventArgs const& e, int pressed);
 
         static constexpr int ScreenWidth = 256;
