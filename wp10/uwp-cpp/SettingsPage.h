@@ -3,48 +3,35 @@
 #include "pch.h"
 #include "SettingsPage.g.h"
 
-namespace winrt::MelonDsUwpCpp::implementation
+namespace MelonDsUwpCpp
 {
-    struct SettingsPage : SettingsPageT<SettingsPage>
+    ref class SettingsPage sealed
     {
+    public:
         SettingsPage();
-        void OnNavigatedTo(winrt::Windows::UI::Xaml::Navigation::NavigationEventArgs const& e);
-
-        void BackButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
-                              winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void DefaultKeypadSwitch_Toggled(winrt::Windows::Foundation::IInspectable const& sender,
-                                         winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void AudioEnabledSwitch_Toggled(winrt::Windows::Foundation::IInspectable const& sender,
-                                        winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void AudioModeButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
-                                   winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void AudioSyncButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
-                                   winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void AudioLatencyButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
-                                      winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void AudioSampleRateButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
-                                         winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void AudioInterpButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
-                                     winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void RenderModeButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
-                                    winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
+        void OnNavigatedTo(Windows::UI::Xaml::Navigation::NavigationEventArgs^ e);
 
     private:
-        void ApplyAudioModeUI(winrt::hstring const& mode);
+        void BackButton_Click(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
+        void DefaultKeypadSwitch_Toggled(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
+        void AudioEnabledSwitch_Toggled(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
+        void AudioModeButton_Click(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
+        void AudioSyncButton_Click(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
+        void AudioLatencyButton_Click(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
+        void AudioSampleRateButton_Click(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
+        void AudioInterpButton_Click(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
+        void RenderModeButton_Click(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
+
+        void ApplyAudioModeUI(Platform::String^ mode);
         void ApplyAudioSyncUI(bool syncEnabled);
         void ApplyAudioLatencyUI(int32_t latencyMs);
         void ApplyAudioSampleRateUI(int32_t sampleRate);
         void ApplyAudioInterpUI(int32_t interp);
-        void ApplyRenderModeUI(winrt::hstring const& mode);
-        void SetOptionState(winrt::Windows::UI::Xaml::Controls::Border const& border,
-                            winrt::Windows::UI::Xaml::Controls::Button const& button,
+        void ApplyRenderModeUI(Platform::String^ mode);
+        void SetOptionState(Windows::UI::Xaml::Controls::Border^ border,
+                            Windows::UI::Xaml::Controls::Button^ button,
                             bool active);
 
         bool m_isLoading = false;
     };
-}
-
-namespace winrt::MelonDsUwpCpp::factory_implementation
-{
-    struct SettingsPage : SettingsPageT<SettingsPage, implementation::SettingsPage> {};
 }

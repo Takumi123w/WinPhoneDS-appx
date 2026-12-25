@@ -4,34 +4,26 @@
 #include "StartPage.g.h"
 #include "RecentRoms.h"
 
-namespace winrt::MelonDsUwpCpp::implementation
+namespace MelonDsUwpCpp
 {
-    struct StartPage : StartPageT<StartPage>
+    ref class StartPage sealed
     {
+    public:
         StartPage();
-
-        void OnNavigatedTo(winrt::Windows::UI::Xaml::Navigation::NavigationEventArgs const& e);
-        void AppSettingsButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
-                                     winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void OpenRomButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
-                                 winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
-        void RecentList_SelectionChanged(
-            winrt::Windows::Foundation::IInspectable const& sender,
-            winrt::Windows::UI::Xaml::Controls::SelectionChangedEventArgs const& e);
+        void OnNavigatedTo(Windows::UI::Xaml::Navigation::NavigationEventArgs^ e);
 
     private:
-        winrt::fire_and_forget OpenRomAsync();
-        winrt::fire_and_forget SelectRomAsync(winrt::hstring const& token);
-        winrt::fire_and_forget LoadIconsAsync(std::vector<RecentRoms::Entry> items);
+        void AppSettingsButton_Click(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
+        void OpenRomButton_Click(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
+        void RecentList_SelectionChanged(Platform::Object^ sender,
+                                         Windows::UI::Xaml::Controls::SelectionChangedEventArgs^ e);
+        void RemoveRomButton_Click(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
+
+        void OpenRomAsync();
+        void SelectRomAsync(Platform::String^ token);
+        void LoadIconsAsync(std::vector<RecentRoms::Entry> items);
         void Refresh();
-        void RemoveRomButton_Click(winrt::Windows::Foundation::IInspectable const& sender,
-                                   winrt::Windows::UI::Xaml::RoutedEventArgs const& e);
 
-        std::map<winrt::hstring, winrt::Windows::UI::Xaml::Controls::Image> m_iconImages;
+        std::map<std::wstring, Windows::UI::Xaml::Controls::Image^> m_iconImages;
     };
-}
-
-namespace winrt::MelonDsUwpCpp::factory_implementation
-{
-    struct StartPage : StartPageT<StartPage, implementation::StartPage> {};
 }

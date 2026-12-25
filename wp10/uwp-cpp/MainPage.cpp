@@ -4,30 +4,32 @@
 #include "MainPage.h"
 #include "NdsIconHelper.h"
 #include "StartPage.h"
-#if __has_include("MainPage.g.cpp")
-#include "MainPage.g.cpp"
-#endif
 
-using namespace winrt;
-using namespace winrt::Windows::ApplicationModel::DataTransfer;
-using namespace winrt::Windows::Foundation;
-using namespace winrt::Windows::Storage;
-using namespace winrt::Windows::Storage::AccessCache;
-using namespace winrt::Windows::UI;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Input;
-using namespace winrt::Windows::UI::Xaml::Media;
-using namespace winrt::Windows::UI::Xaml::Media::Imaging;
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace concurrency;
+using namespace Platform;
+using namespace Windows::ApplicationModel::DataTransfer;
+using namespace Windows::Foundation;
+using namespace Windows::Storage;
+using namespace Windows::Storage::AccessCache;
+using namespace Windows::UI;
+using namespace Windows::UI::Xaml;
+using namespace Windows::UI::Xaml::Controls;
+using namespace Windows::UI::Xaml::Input;
+using namespace Windows::UI::Xaml::Media;
+using namespace Windows::UI::Xaml::Media::Imaging;
+using namespace Windows::UI::Xaml::Navigation;
 
-namespace winrt::MelonDsUwpCpp::implementation
+namespace MelonDsUwpCpp
 {
     namespace
     {
-        hstring GetRomKey(hstring const& fileName)
+        constexpr int ScreenWidth = 256;
+        constexpr int ScreenHeight = 384;
+        constexpr double TargetFrameMs = 1000.0 / 60.0;
+
+        String^ GetRomKey(String^ fileName)
         {
-            std::wstring s(fileName.c_str());
+            std::wstring s = ToWide(fileName);
             size_t slash = s.find_last_of(L"\\/");
             if (slash != std::wstring::npos)
                 s = s.substr(slash + 1);
@@ -36,28 +38,48 @@ namespace winrt::MelonDsUwpCpp::implementation
                 s = s.substr(0, dot);
             if (s.size() > 200)
                 s.resize(200);
-            return hstring(s);
+            return ToPlatform(s);
         }
 
-        int32_t ParseIntTag(winrt::Windows::Foundation::IInspectable const& sender, int32_t fallback)
+        int32_t ParseIntTag(Object^ sender, int32_t fallback)
         {
-            auto element = sender.try_as<FrameworkElement>();
+            auto element = dynamic_cast<FrameworkElement^>(sender);
             if (!element)
                 return fallback;
-            try { return std::stoi(std::wstring(unbox_value_or<hstring>(element.Tag(), L"").c_str())); }
+            auto tag = dynamic_cast<String^>(element->Tag);
+            if (!tag)
+                return fallback;
+            try { return std::stoi(ToWide(tag)); }
             catch (...) { return fallback; }
+        }
+
+        void CaptureElement(UIElement^ element, PointerRoutedEventArgs^ e, bool capture)
+        {
+            if (!element)
+                return;
+            try
+            {
+                if (capture)
+                    element->CapturePointer(e->Pointer);
+                else
+                    element->ReleasePointerCapture(e->Pointer);
+            }
+            catch (...)
+            {
+                // Capturing is best-effort; key state is already updated.
+            }
         }
     }
 
     MainPage::MainPage()
-        : m_bitmap(ScreenWidth, ScreenHeight),
-          m_frame(static_cast<size_t>(ScreenWidth) * ScreenHeight, 0)
+        : m_frame(static_cast<size_t>(ScreenWidth) * ScreenHeight, 0)
     {
         InitializeComponent();
+        m_bitmap = ref new WriteableBitmap(ScreenWidth, ScreenHeight);
         m_perfWindowStart = std::chrono::steady_clock::now();
-        Screen().Source(m_bitmap);
-        m_audio = std::make_shared<AudioBackend>(AudioPlayer());
-        Unloaded({ this, &MainPage::MainPage_Unloaded });
+        Screen->Source = m_bitmap;
+        m_audio = std::make_shared<AudioBackend>(AudioPlayer);
+        Unloaded += ref new RoutedEventHandler(this, &MainPage::MainPage_Unloaded);
     }
 
     MainPage::~MainPage()
@@ -67,91 +89,109 @@ namespace winrt::MelonDsUwpCpp::implementation
         mel_shutdown();
     }
 
-    void MainPage::OnNavigatedTo(NavigationEventArgs const& e)
+    void MainPage::OnNavigatedTo(NavigationEventArgs^ e)
     {
-        hstring token = unbox_value_or<hstring>(e.Parameter(), L"");
-        if (token.empty())
+        String^ token = dynamic_cast<String^>(e->Parameter);
+        if (!token || token->Length() == 0)
             return;
-        StatusText().Text(L"Loading ROM...");
+        StatusText->Text = ref new String(L"Loading ROM...");
         LoadRomAsync(token);
     }
 
-    fire_and_forget MainPage::LoadRomAsync(hstring const& token)
+    void MainPage::LoadRomAsync(String^ token)
     {
-        auto lifetime = get_strong();
-        try
+        MainPage^ self = this;
+        create_task(StorageApplicationPermissions::FutureAccessList->GetFileAsync(token),
+                    task_continuation_context::use_current())
+            .then([self](StorageFile^ source) -> task<void>
         {
-            StorageFile source = co_await StorageApplicationPermissions::FutureAccessList().GetFileAsync(token);
             if (!source)
             {
-                StatusText().Text(L"ROM is no longer available. Choose it again from Games.");
-                co_return;
+                self->StatusText->Text = ref new String(L"ROM is no longer available. Choose it again from Games.");
+                return task_from_result();
             }
 
-            StorageFile copy = co_await source.CopyAsync(
-                ApplicationData::Current().LocalFolder(), L"game.nds", NameCollisionOption::ReplaceExisting);
-            if (m_navigatingAway)
-                co_return;
+            return create_task(source->CopyAsync(ApplicationData::Current->LocalFolder,
+                                                 ref new String(L"game.nds"),
+                                                 NameCollisionOption::ReplaceExisting),
+                               task_continuation_context::use_current())
+                .then([self, source](StorageFile^ copy) -> task<void>
+            {
+                if (self->m_navigatingAway)
+                    return task_from_result();
 
-            StopEmulation();
-            hstring romKey = GetRomKey(source.Name());
-            mel_set_save_name(winrt::to_string(romKey).c_str());
-            int result = mel_boot_rom(winrt::to_string(copy.Path()).c_str());
-            if (result != 0)
-            {
-                StatusText().Text(hstring(L"Failed to load ROM (code " + std::to_wstring(result) + L")"));
-                co_return;
-            }
-            if (m_navigatingAway)
-            {
-                mel_shutdown();
-                co_return;
-            }
+                self->StopEmulation();
+                String^ romKey = GetRomKey(source->Name);
+                mel_set_save_name(ToUtf8(romKey).c_str());
+                int result = mel_boot_rom(ToUtf8(copy->Path).c_str());
+                if (result != 0)
+                {
+                    std::wstring message = L"Failed to load ROM (code " + std::to_wstring(result) + L")";
+                    self->StatusText->Text = ToPlatform(message);
+                    return task_from_result();
+                }
+                if (self->m_navigatingAway)
+                {
+                    mel_shutdown();
+                    return task_from_result();
+                }
 
-            ReleaseAllInput();
-            m_currentRomKey = romKey;
-            ApplyKeypadVisibility(AppSettings::GetBool(
-                (std::wstring(AppSettings::RomKeypadPrefix) + romKey.c_str()).c_str(),
-                AppSettings::GetBool(AppSettings::ShowKeypadDefaultKey, true)));
-            ApplyFrameskip(AppSettings::GetInt(
-                (std::wstring(AppSettings::RomFrameskipPrefix) + romKey.c_str()).c_str(),
-                AppSettings::FrameskipDynamic));
+                self->ReleaseAllInput();
+                self->m_currentRomKey = romKey;
+                self->ApplyKeypadVisibility(AppSettings::GetBool(
+                    (std::wstring(AppSettings::RomKeypadPrefix) + ToWide(romKey)).c_str(),
+                    AppSettings::GetBool(AppSettings::ShowKeypadDefaultKey, true)));
+                self->ApplyFrameskip(AppSettings::GetInt(
+                    (std::wstring(AppSettings::RomFrameskipPrefix) + ToWide(romKey)).c_str(),
+                    AppSettings::FrameskipDynamic));
 
-            auto icon = co_await ExtractNdsIconAsync(copy);
-            if (m_navigatingAway)
-            {
-                mel_shutdown();
-                co_return;
-            }
-            if (icon)
-            {
-                RomIconImage().Source(icon);
-                RomIconBorder().Visibility(Visibility::Visible);
-            }
-            else
-            {
-                RomIconBorder().Visibility(Visibility::Collapsed);
-            }
+                return create_task(ExtractNdsIconAsync(copy), task_continuation_context::use_current())
+                    .then([self, source](WriteableBitmap^ icon)
+                {
+                    if (self->m_navigatingAway)
+                    {
+                        mel_shutdown();
+                        return;
+                    }
+                    if (icon)
+                    {
+                        self->RomIconImage->Source = icon;
+                        self->RomIconBorder->Visibility = Visibility::Visible;
+                    }
+                    else
+                    {
+                        self->RomIconBorder->Visibility = Visibility::Collapsed;
+                    }
 
-            InitRenderPresenter();
-            ApplyPerfOverlayVisibility(AppSettings::GetBool(AppSettings::PerfOverlayKey, true));
-            m_perfWindowStart = std::chrono::steady_clock::now();
-            m_perfCpuMsAccum = 0.0;
-            m_perfGpuMsAccum = 0.0;
-            m_perfFrames = 0;
-            m_perfDrawn = 0;
-            StartAudio();
-            StatusText().Text(source.Name());
-            m_running = true;
-            m_renderingToken = CompositionTarget::Rendering({ this, &MainPage::OnRendering });
-        }
-        catch (...)
+                    self->InitRenderPresenter();
+                    self->ApplyPerfOverlayVisibility(AppSettings::GetBool(AppSettings::PerfOverlayKey, true));
+                    self->m_perfWindowStart = std::chrono::steady_clock::now();
+                    self->m_perfCpuMsAccum = 0.0;
+                    self->m_perfGpuMsAccum = 0.0;
+                    self->m_perfFrames = 0;
+                    self->m_perfDrawn = 0;
+                    self->StartAudio();
+                    self->StatusText->Text = source->Name;
+                    self->m_running = true;
+                    self->m_renderingToken = CompositionTarget::Rendering +=
+                        ref new EventHandler<Object^>(self, &MainPage::OnRendering);
+                }, task_continuation_context::use_current());
+            }, task_continuation_context::use_current());
+        }, task_continuation_context::use_current())
+            .then([self](task<void> t)
         {
-            StatusText().Text(L"Boot failed. Check the emulator log.");
-        }
+            try
+            {
+                t.get();
+            }
+            catch (...)
+            {
+                self->StatusText->Text = ref new String(L"Boot failed. Check the emulator log.");
+            }
+        }, task_continuation_context::use_current());
     }
 
-    void MainPage::OnRendering(winrt::Windows::Foundation::IInspectable const&, winrt::Windows::Foundation::IInspectable const&)
+    void MainPage::OnRendering(Object^, Object^)
     {
         if (!m_running)
             return;
@@ -222,7 +262,7 @@ namespace winrt::MelonDsUwpCpp::implementation
                 wchar_t text[256];
                 swprintf_s(text, L"FPS %.0f | FS %d\nCPU %.1fms (%.0f%%)\nGPU %.1fms (%.0f%%) %s",
                            fps, activeSkip, avgCpuMs, cpuPct, avgGpuMs, gpuPct, mode);
-                PerfOverlayText().Text(hstring(text));
+                PerfOverlayText->Text = ref new String(text);
 
                 m_perfWindowStart = now;
                 m_perfFrames = 0;
@@ -251,10 +291,10 @@ namespace winrt::MelonDsUwpCpp::implementation
     void MainPage::InitRenderPresenter()
     {
         int32_t renderMode = 1; // 0=CPU, 1=CPU+GPU (D3D11), 2=GPU (ANGLE)
-        hstring mode = AppSettings::GetString(AppSettings::RenderModeKey, AppSettings::RenderModeCpuGpu);
-        if (mode == AppSettings::RenderModeCpu)
+        String^ mode = AppSettings::GetString(AppSettings::RenderModeKey, ref new String(AppSettings::RenderModeCpuGpu));
+        if (ToWide(mode) == AppSettings::RenderModeCpu)
             renderMode = 0;
-        else if (mode == AppSettings::RenderModeAngle)
+        else if (ToWide(mode) == AppSettings::RenderModeAngle)
             renderMode = 2;
 
         mel_set_render_mode(renderMode);
@@ -264,14 +304,14 @@ namespace winrt::MelonDsUwpCpp::implementation
             return;
         }
 
-        Screen().Visibility(Visibility::Collapsed);
-        GpuScreen().Visibility(Visibility::Visible);
+        Screen->Visibility = Visibility::Collapsed;
+        GpuScreen->Visibility = Visibility::Visible;
         UpdateGpuScreenSize();
 
         try
         {
             // Pass the native SwapChainPanel IUnknown directly to C++ presenters.
-            void* panel = static_cast<void*>(winrt::get_abi(GpuScreen()));
+            void* panel = reinterpret_cast<void*>(reinterpret_cast<IUnknown*>(GpuScreen));
             m_gpuPresenterActive = mel_gpu_init(panel) != 0;
         }
         catch (...)
@@ -288,29 +328,29 @@ namespace winrt::MelonDsUwpCpp::implementation
     void MainPage::SwitchToCpuPresenter()
     {
         m_gpuPresenterActive = false;
-        GpuScreen().Visibility(Visibility::Collapsed);
-        Screen().Visibility(Visibility::Visible);
+        GpuScreen->Visibility = Visibility::Collapsed;
+        Screen->Visibility = Visibility::Visible;
         try { mel_gpu_shutdown(); }
         catch (...) {}
     }
 
-    void MainPage::ScreenHost_SizeChanged(winrt::Windows::Foundation::IInspectable const&, SizeChangedEventArgs const&)
+    void MainPage::ScreenHost_SizeChanged(Object^, SizeChangedEventArgs^)
     {
         UpdateGpuScreenSize();
     }
 
     void MainPage::UpdateGpuScreenSize()
     {
-        double availW = ScreenHost().ActualWidth();
-        double availH = ScreenHost().ActualHeight();
+        double availW = ScreenHost->ActualWidth;
+        double availH = ScreenHost->ActualHeight;
         if (availW <= 0 || availH <= 0)
             return;
 
         double scale = (std::min)(availW / ScreenWidth, availH / ScreenHeight);
         double w = (std::max)(1.0, std::floor(ScreenWidth * scale));
         double h = (std::max)(1.0, std::floor(ScreenHeight * scale));
-        GpuScreen().Width(w);
-        GpuScreen().Height(h);
+        GpuScreen->Width = w;
+        GpuScreen->Height = h;
 
         if (m_gpuPresenterActive)
             mel_gpu_set_size(static_cast<float>(w), static_cast<float>(h));
@@ -319,29 +359,29 @@ namespace winrt::MelonDsUwpCpp::implementation
     void MainPage::ApplyPerfOverlayVisibility(bool visible)
     {
         m_perfOverlayEnabled = visible;
-        PerfOverlay().Visibility(visible ? Visibility::Visible : Visibility::Collapsed);
-        PerfOverlayToggleItem().IsChecked(visible);
+        PerfOverlay->Visibility = visible ? Visibility::Visible : Visibility::Collapsed;
+        PerfOverlayToggleItem->IsChecked = visible;
     }
 
-    void MainPage::PerfOverlayToggleItem_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
+    void MainPage::PerfOverlayToggleItem_Click(Object^, RoutedEventArgs^)
     {
-        bool visible = PerfOverlayToggleItem().IsChecked();
+        bool visible = PerfOverlayToggleItem->IsChecked->Value;
         AppSettings::SetBool(AppSettings::PerfOverlayKey, visible);
         ApplyPerfOverlayVisibility(visible);
     }
 
     void MainPage::ApplyKeypadVisibility(bool visible)
     {
-        KeypadPanel().Visibility(visible ? Visibility::Visible : Visibility::Collapsed);
-        KeypadToggleItem().IsChecked(visible);
+        KeypadPanel->Visibility = visible ? Visibility::Visible : Visibility::Collapsed;
+        KeypadToggleItem->IsChecked = visible;
     }
 
-    void MainPage::KeypadToggleItem_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
+    void MainPage::KeypadToggleItem_Click(Object^, RoutedEventArgs^)
     {
-        bool visible = KeypadToggleItem().IsChecked();
+        bool visible = KeypadToggleItem->IsChecked->Value;
         ApplyKeypadVisibility(visible);
-        if (!m_currentRomKey.empty())
-            AppSettings::SetBool((std::wstring(AppSettings::RomKeypadPrefix) + m_currentRomKey.c_str()).c_str(),
+        if (m_currentRomKey && m_currentRomKey->Length() > 0)
+            AppSettings::SetBool((std::wstring(AppSettings::RomKeypadPrefix) + ToWide(m_currentRomKey)).c_str(),
                                  visible);
     }
 
@@ -350,45 +390,45 @@ namespace winrt::MelonDsUwpCpp::implementation
         m_frameskip = value;
         m_dynamicSkip = 0;
         m_frameCounter = 0;
-        FrameskipDynamicItem().IsChecked(value == AppSettings::FrameskipDynamic);
-        Frameskip0Item().IsChecked(value == 0);
-        Frameskip1Item().IsChecked(value == 1);
-        Frameskip2Item().IsChecked(value == 2);
-        Frameskip3Item().IsChecked(value == 3);
-        Frameskip4Item().IsChecked(value == 4);
+        FrameskipDynamicItem->IsChecked = value == AppSettings::FrameskipDynamic;
+        Frameskip0Item->IsChecked = value == 0;
+        Frameskip1Item->IsChecked = value == 1;
+        Frameskip2Item->IsChecked = value == 2;
+        Frameskip3Item->IsChecked = value == 3;
+        Frameskip4Item->IsChecked = value == 4;
     }
 
-    void MainPage::FrameskipItem_Click(winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&)
+    void MainPage::FrameskipItem_Click(Object^ sender, RoutedEventArgs^)
     {
         int32_t value = ParseIntTag(sender, AppSettings::FrameskipDynamic);
         if (value < AppSettings::FrameskipDynamic || value > 4)
             value = AppSettings::FrameskipDynamic;
         ApplyFrameskip(value);
-        if (!m_currentRomKey.empty())
-            AppSettings::SetInt((std::wstring(AppSettings::RomFrameskipPrefix) + m_currentRomKey.c_str()).c_str(),
+        if (m_currentRomKey && m_currentRomKey->Length() > 0)
+            AppSettings::SetInt((std::wstring(AppSettings::RomFrameskipPrefix) + ToWide(m_currentRomKey)).c_str(),
                                 value);
     }
 
-    void MainPage::ApplyAudioModeChecks(hstring const& mode)
+    void MainPage::ApplyAudioModeChecks(String^ mode)
     {
-        bool useGraph = (mode == AppSettings::AudioModeGraph);
-        AudioModeMssItem().IsChecked(!useGraph);
-        AudioModeGraphItem().IsChecked(useGraph);
+        bool useGraph = (ToWide(mode) == AppSettings::AudioModeGraph);
+        AudioModeMssItem->IsChecked = !useGraph;
+        AudioModeGraphItem->IsChecked = useGraph;
     }
 
-    void MainPage::AudioModeItem_Click(winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&)
+    void MainPage::AudioModeItem_Click(Object^ sender, RoutedEventArgs^)
     {
-        auto item = sender.try_as<FrameworkElement>();
-        hstring mode = item ? unbox_value_or<hstring>(item.Tag(), AppSettings::AudioModeMss)
-                            : AppSettings::AudioModeMss;
-        if (mode != AppSettings::AudioModeGraph)
-            mode = AppSettings::AudioModeMss;
+        auto item = dynamic_cast<FrameworkElement^>(sender);
+        String^ tag = item ? dynamic_cast<String^>(item->Tag) : nullptr;
+        String^ mode = tag ? tag : ref new String(AppSettings::AudioModeMss);
+        if (ToWide(mode) != AppSettings::AudioModeGraph)
+            mode = ref new String(AppSettings::AudioModeMss);
         AppSettings::SetString(AppSettings::AudioModeKey, mode);
         ApplyAudioModeChecks(mode);
         if (m_running)
         {
             StartAudio();
-            StatusText().Text(L"Audio: " + mode);
+            StatusText->Text = ref new String((std::wstring(L"Audio: ") + ToWide(mode)).c_str());
         }
     }
 
@@ -396,13 +436,14 @@ namespace winrt::MelonDsUwpCpp::implementation
     {
         AudioSettings settings;
         settings.enabled = AppSettings::GetBool(AppSettings::AudioEnabledKey, true);
-        settings.graphMode = AppSettings::GetString(AppSettings::AudioModeKey, AppSettings::AudioModeMss)
+        settings.graphMode = ToWide(AppSettings::GetString(AppSettings::AudioModeKey,
+                                                           ref new String(AppSettings::AudioModeMss)))
                              == AppSettings::AudioModeGraph;
         settings.sync = AppSettings::GetBool(AppSettings::AudioSyncKey, true);
         settings.latencyMs = AppSettings::GetInt(AppSettings::AudioLatencyMsKey, AppSettings::DefaultAudioLatencyMs);
         settings.sampleRate = AppSettings::GetInt(AppSettings::AudioSampleRateKey, AppSettings::DefaultAudioSampleRate);
         settings.interpolation = AppSettings::GetInt(AppSettings::AudioInterpKey, AppSettings::DefaultAudioInterp);
-        ApplyAudioModeChecks(settings.graphMode ? AppSettings::AudioModeGraph : AppSettings::AudioModeMss);
+        ApplyAudioModeChecks(ref new String(settings.graphMode ? AppSettings::AudioModeGraph : AppSettings::AudioModeMss));
         m_audio->Start(settings);
     }
 
@@ -413,7 +454,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         if (!m_running)
             return;
         m_running = false;
-        CompositionTarget::Rendering(m_renderingToken);
+        CompositionTarget::Rendering -= m_renderingToken;
     }
 
     void MainPage::ReleaseAllInput()
@@ -423,24 +464,7 @@ namespace winrt::MelonDsUwpCpp::implementation
         mel_set_touch(0, 0, 0);
     }
 
-    void MainPage::Capture(UIElement const& element, PointerRoutedEventArgs const& e, bool capture)
-    {
-        if (!element)
-            return;
-        try
-        {
-            if (capture)
-                element.CapturePointer(e.Pointer());
-            else
-                element.ReleasePointerCapture(e.Pointer());
-        }
-        catch (...)
-        {
-            // Capturing is best-effort; key state is already updated.
-        }
-    }
-
-    void MainPage::SetKeyFromTag(winrt::Windows::Foundation::IInspectable const& sender, int pressed)
+    void MainPage::SetKeyFromTag(Object^ sender, int pressed)
     {
         int key = ParseIntTag(sender, -1);
         if (key < 0 || key > 11)
@@ -448,49 +472,49 @@ namespace winrt::MelonDsUwpCpp::implementation
         mel_set_key(key, pressed);
     }
 
-    void MainPage::Key_PointerPressed(winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e)
+    void MainPage::Key_PointerPressed(Object^ sender, PointerRoutedEventArgs^ e)
     {
         SetKeyFromTag(sender, 1);
-        Capture(sender.try_as<UIElement>(), e, true);
+        CaptureElement(dynamic_cast<UIElement^>(sender), e, true);
     }
 
-    void MainPage::Key_PointerReleased(winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e)
+    void MainPage::Key_PointerReleased(Object^ sender, PointerRoutedEventArgs^ e)
     {
         SetKeyFromTag(sender, 0);
-        Capture(sender.try_as<UIElement>(), e, false);
+        CaptureElement(dynamic_cast<UIElement^>(sender), e, false);
     }
 
-    void MainPage::Screen_PointerPressed(winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e)
+    void MainPage::Screen_PointerPressed(Object^ sender, PointerRoutedEventArgs^ e)
     {
-        Capture(sender.try_as<UIElement>(), e, true);
+        CaptureElement(dynamic_cast<UIElement^>(sender), e, true);
         SetTouch(e, 1);
     }
 
-    void MainPage::Screen_PointerMoved(winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e)
+    void MainPage::Screen_PointerMoved(Object^ sender, PointerRoutedEventArgs^ e)
     {
-        if (!e.Pointer().IsInContact())
+        if (!e->Pointer->IsInContact)
             return;
         (void)sender;
         SetTouch(e, 1);
     }
 
-    void MainPage::Screen_PointerReleased(winrt::Windows::Foundation::IInspectable const& sender, PointerRoutedEventArgs const& e)
+    void MainPage::Screen_PointerReleased(Object^ sender, PointerRoutedEventArgs^ e)
     {
-        Capture(sender.try_as<UIElement>(), e, false);
+        CaptureElement(dynamic_cast<UIElement^>(sender), e, false);
         mel_set_touch(0, 0, 0);
     }
 
-    void MainPage::SetTouch(PointerRoutedEventArgs const& e, int pressed)
+    void MainPage::SetTouch(PointerRoutedEventArgs^ e, int pressed)
     {
-        FrameworkElement target = m_gpuPresenterActive
-            ? static_cast<FrameworkElement>(GpuScreen())
-            : static_cast<FrameworkElement>(Screen());
-        double w = target.ActualWidth();
-        double h = target.ActualHeight();
+        FrameworkElement^ target = m_gpuPresenterActive
+            ? static_cast<FrameworkElement^>(GpuScreen)
+            : static_cast<FrameworkElement^>(Screen);
+        double w = target->ActualWidth;
+        double h = target->ActualHeight;
         if (w <= 0 || h <= 0)
             return;
 
-        auto pos = e.GetCurrentPoint(target).Position();
+        auto pos = e->GetCurrentPoint(target)->Position;
         int x, y;
         if (m_gpuPresenterActive)
         {
@@ -512,69 +536,86 @@ namespace winrt::MelonDsUwpCpp::implementation
             mel_set_touch(x, y, pressed);
     }
 
-    void MainPage::GamesButton_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
+    void MainPage::GamesButton_Click(Object^, RoutedEventArgs^)
     {
         m_navigatingAway = true;
         StopEmulation();
-        Frame().BackStack().Clear();
-        Frame().Navigate(xaml_typename<MelonDsUwpCpp::StartPage>());
+        Frame->BackStack->Clear();
+        Frame->Navigate(StartPage::typeid);
     }
 
-    fire_and_forget MainPage::ShowLogAsync()
+    void MainPage::ShowLogAsync()
     {
-        auto lifetime = get_strong();
-        try
+        MainPage^ self = this;
+        create_task(ApplicationData::Current->LocalFolder->GetFileAsync(ref new String(L"native.log")),
+                    task_continuation_context::use_current())
+            .then([self](StorageFile^ file) -> task<String^>
         {
-            auto folder = ApplicationData::Current().LocalFolder();
-            auto file = co_await folder.GetFileAsync(L"native.log");
-            LogText().Text(co_await FileIO::ReadTextAsync(file));
-        }
-        catch (...)
+            return create_task(FileIO::ReadTextAsync(file), task_continuation_context::use_current());
+        }, task_continuation_context::use_current())
+            .then([self](task<String^> t)
         {
-            LogText().Text(L"No emulator log yet. Open a ROM first.");
-        }
-        CopyLogButton().Content(box_value(L"Copy"));
-        LogOverlay().Visibility(Visibility::Visible);
+            try
+            {
+                self->LogText->Text = t.get();
+            }
+            catch (...)
+            {
+                self->LogText->Text = ref new String(L"No emulator log yet. Open a ROM first.");
+            }
+            self->CopyLogButton->Content = ref new String(L"Copy");
+            self->LogOverlay->Visibility = Visibility::Visible;
+        }, task_continuation_context::use_current());
     }
 
-    fire_and_forget MainPage::CopyLogAsync()
+    void MainPage::CopyLogAsync()
     {
-        auto lifetime = get_strong();
-        hstring text;
-        try
+        MainPage^ self = this;
+        create_task(ApplicationData::Current->LocalFolder->GetFileAsync(ref new String(L"native.log")),
+                    task_continuation_context::use_current())
+            .then([self](StorageFile^ file) -> task<String^>
         {
-            auto file = co_await ApplicationData::Current().LocalFolder().GetFileAsync(L"native.log");
-            text = co_await FileIO::ReadTextAsync(file);
-        }
-        catch (...)
+            return create_task(FileIO::ReadTextAsync(file), task_continuation_context::use_current());
+        }, task_continuation_context::use_current())
+            .then([self](task<String^> t)
         {
-            LogText().Text(L"No emulator log yet. Open a ROM first.");
-            co_return;
-        }
+            String^ text = nullptr;
+            try
+            {
+                text = t.get();
+            }
+            catch (...)
+            {
+                self->LogText->Text = ref new String(L"No emulator log yet. Open a ROM first.");
+                return;
+            }
 
-        DataPackage package;
-        package.SetText(text);
-        Clipboard::SetContent(package);
-        CopyLogButton().Content(box_value(L"Copied!"));
-        StatusText().Text(hstring(L"Emulator log copied (" + std::to_wstring(text.size()) + L" chars). Paste it in the chat."));
+            DataPackage^ package = ref new DataPackage();
+            package->SetText(text);
+            Clipboard::SetContent(package);
+            self->CopyLogButton->Content = ref new String(L"Copied!");
+            std::wstring message = L"Emulator log copied (" + std::to_wstring(text->Length()) +
+                                   L" chars). Paste it in the chat.";
+            self->StatusText->Text = ToPlatform(message);
+        }, task_continuation_context::use_current());
     }
 
-    void MainPage::LogButton_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
+    void MainPage::LogButton_Click(Object^, RoutedEventArgs^)
     {
         ShowLogAsync();
     }
 
-    void MainPage::CloseLogButton_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
+    void MainPage::CloseLogButton_Click(Object^, RoutedEventArgs^)
     {
-        LogOverlay().Visibility(Visibility::Collapsed);
+        LogOverlay->Visibility = Visibility::Collapsed;
     }
 
-    void MainPage::CopyLogButton_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
+    void MainPage::CopyLogButton_Click(Object^, RoutedEventArgs^)
     {
         CopyLogAsync();
     }
 
-    void MainPage::MainPage_Unloaded(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
+    void MainPage::MainPage_Unloaded(Object^, RoutedEventArgs^)
     {
         m_navigatingAway = true;
         StopEmulation();

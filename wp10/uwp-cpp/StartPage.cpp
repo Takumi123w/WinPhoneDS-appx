@@ -3,234 +3,288 @@
 #include "MainPage.h"
 #include "SettingsPage.h"
 #include "NdsIconHelper.h"
-#if __has_include("StartPage.g.cpp")
-#include "StartPage.g.cpp"
-#endif
 
-using namespace winrt;
-using namespace winrt::Windows::Foundation;
-using namespace winrt::Windows::Storage;
-using namespace winrt::Windows::Storage::AccessCache;
-using namespace winrt::Windows::Storage::Pickers;
-using namespace winrt::Windows::UI;
-using namespace winrt::Windows::UI::Xaml;
-using namespace winrt::Windows::UI::Xaml::Controls;
-using namespace winrt::Windows::UI::Xaml::Media;
-using namespace winrt::Windows::UI::Xaml::Media::Imaging;
-using namespace winrt::Windows::UI::Xaml::Navigation;
+using namespace concurrency;
+using namespace Platform;
+using namespace Windows::Foundation;
+using namespace Windows::Storage;
+using namespace Windows::Storage::AccessCache;
+using namespace Windows::Storage::Pickers;
+using namespace Windows::UI;
+using namespace Windows::UI::Xaml;
+using namespace Windows::UI::Xaml::Controls;
+using namespace Windows::UI::Xaml::Media;
+using namespace Windows::UI::Xaml::Navigation;
 
-namespace winrt::MelonDsUwpCpp::implementation
+namespace MelonDsUwpCpp
 {
+    namespace
+    {
+        Thickness MakeThickness(double left, double top, double right, double bottom)
+        {
+            Thickness t;
+            t.Left = left;
+            t.Top = top;
+            t.Right = right;
+            t.Bottom = bottom;
+            return t;
+        }
+
+        CornerRadius MakeCorner(double radius)
+        {
+            CornerRadius c;
+            c.TopLeft = radius;
+            c.TopRight = radius;
+            c.BottomRight = radius;
+            c.BottomLeft = radius;
+            return c;
+        }
+
+        GridLength MakeGridLength(double value, GridUnitType type)
+        {
+            GridLength g;
+            g.Value = value;
+            g.GridUnitType = type;
+            return g;
+        }
+
+        SolidColorBrush^ Brush(uint8_t a, uint8_t r, uint8_t g, uint8_t b)
+        {
+            return ref new SolidColorBrush(ColorHelper::FromArgb(a, r, g, b));
+        }
+
+        String^ TagOrNull(Object^ sender)
+        {
+            auto element = dynamic_cast<FrameworkElement^>(sender);
+            return element ? dynamic_cast<String^>(element->Tag) : nullptr;
+        }
+    }
+
     StartPage::StartPage()
     {
         InitializeComponent();
     }
 
-    void StartPage::OnNavigatedTo(NavigationEventArgs const&)
+    void StartPage::OnNavigatedTo(NavigationEventArgs^)
     {
         Refresh();
     }
 
-    void StartPage::AppSettingsButton_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
+    void StartPage::AppSettingsButton_Click(Object^, RoutedEventArgs^)
     {
-        Frame().Navigate(xaml_typename<MelonDsUwpCpp::SettingsPage>());
+        Frame->Navigate(SettingsPage::typeid);
     }
 
     void StartPage::Refresh()
     {
         auto items = RecentRoms::Load();
-        RecentList().Items().Clear();
+        RecentList->Items->Clear();
         m_iconImages.clear();
-        EmptyText().Visibility(items.empty() ? Visibility::Visible : Visibility::Collapsed);
+        EmptyText->Visibility = items.empty() ? Visibility::Visible : Visibility::Collapsed;
 
         for (auto const& rom : items)
         {
             // Build the same card layout in C++ (no C# binding runtime needed).
-            auto card = Border();
-            card.Background(SolidColorBrush(ColorHelper::FromArgb(255, 26, 26, 26)));
-            card.BorderBrush(SolidColorBrush(ColorHelper::FromArgb(255, 45, 45, 45)));
-            card.BorderThickness(Thickness(1, 1, 1, 1));
-            card.CornerRadius(CornerRadius(10, 10, 10, 10));
-            card.Padding(Thickness(10, 8, 10, 8));
-            card.Margin(Thickness(0, 4, 0, 4));
+            auto card = ref new Border();
+            card->Background = Brush(255, 26, 26, 26);
+            card->BorderBrush = Brush(255, 45, 45, 45);
+            card->BorderThickness = MakeThickness(1, 1, 1, 1);
+            card->CornerRadius = MakeCorner(10);
+            card->Padding = MakeThickness(10, 8, 10, 8);
+            card->Margin = MakeThickness(0, 4, 0, 4);
 
-            auto columns = Grid();
-            auto c0 = ColumnDefinition(); c0.Width(GridLength(1, GridUnitType::Auto));
-            auto c1 = ColumnDefinition(); c1.Width(GridLength(1, GridUnitType::Star));
-            auto c2 = ColumnDefinition(); c2.Width(GridLength(1, GridUnitType::Auto));
-            columns.ColumnDefinitions().Append(c0);
-            columns.ColumnDefinitions().Append(c1);
-            columns.ColumnDefinitions().Append(c2);
+            auto columns = ref new Grid();
+            auto c0 = ref new ColumnDefinition(); c0->Width = MakeGridLength(1, GridUnitType::Auto);
+            auto c1 = ref new ColumnDefinition(); c1->Width = MakeGridLength(1, GridUnitType::Star);
+            auto c2 = ref new ColumnDefinition(); c2->Width = MakeGridLength(1, GridUnitType::Auto);
+            columns->ColumnDefinitions->Append(c0);
+            columns->ColumnDefinitions->Append(c1);
+            columns->ColumnDefinitions->Append(c2);
 
-            auto iconBox = Border();
-            iconBox.Width(40); iconBox.Height(40); iconBox.CornerRadius(CornerRadius(8, 8, 8, 8));
-            iconBox.Background(SolidColorBrush(ColorHelper::FromArgb(255, 38, 38, 38)));
-            iconBox.Margin(Thickness(0, 0, 12, 0));
-            iconBox.VerticalAlignment(VerticalAlignment::Center);
+            auto iconBox = ref new Border();
+            iconBox->Width = 40; iconBox->Height = 40; iconBox->CornerRadius = MakeCorner(8);
+            iconBox->Background = Brush(255, 38, 38, 38);
+            iconBox->Margin = MakeThickness(0, 0, 12, 0);
+            iconBox->VerticalAlignment = VerticalAlignment::Center;
             Grid::SetColumn(iconBox, 0);
 
-            auto placeholder = TextBlock();
-            placeholder.Text(L"\u25A3");
-            placeholder.FontSize(20);
-            placeholder.Foreground(SolidColorBrush(ColorHelper::FromArgb(255, 0, 171, 169)));
-            placeholder.HorizontalAlignment(HorizontalAlignment::Center);
-            placeholder.VerticalAlignment(VerticalAlignment::Center);
+            auto placeholder = ref new TextBlock();
+            placeholder->Text = ref new String(L"\u25A3");
+            placeholder->FontSize = 20;
+            placeholder->Foreground = Brush(255, 0, 171, 169);
+            placeholder->HorizontalAlignment = HorizontalAlignment::Center;
+            placeholder->VerticalAlignment = VerticalAlignment::Center;
 
-            auto iconImage = Image();
-            iconImage.Width(32); iconImage.Height(32); iconImage.Stretch(Stretch::Uniform);
-            iconImage.HorizontalAlignment(HorizontalAlignment::Center);
-            iconImage.VerticalAlignment(VerticalAlignment::Center);
-            iconImage.Visibility(Visibility::Collapsed);
-            m_iconImages.emplace(rom.Token, iconImage);
+            auto iconImage = ref new Image();
+            iconImage->Width = 32; iconImage->Height = 32; iconImage->Stretch = Stretch::Uniform;
+            iconImage->HorizontalAlignment = HorizontalAlignment::Center;
+            iconImage->VerticalAlignment = VerticalAlignment::Center;
+            iconImage->Visibility = Visibility::Collapsed;
+            m_iconImages.emplace(ToWide(rom.Token), iconImage);
 
-            auto iconGrid = Grid();
-            iconGrid.Children().Append(placeholder);
-            iconGrid.Children().Append(iconImage);
-            iconBox.Child(iconGrid);
-            columns.Children().Append(iconBox);
+            auto iconGrid = ref new Grid();
+            iconGrid->Children->Append(placeholder);
+            iconGrid->Children->Append(iconImage);
+            iconBox->Child = iconGrid;
+            columns->Children->Append(iconBox);
 
-            auto nameText = TextBlock();
-            nameText.Text(rom.Name);
-            nameText.FontSize(16);
-            nameText.Foreground(SolidColorBrush(Colors::White()));
-            nameText.TextTrimming(TextTrimming::CharacterEllipsis);
-            nameText.VerticalAlignment(VerticalAlignment::Center);
+            auto nameText = ref new TextBlock();
+            nameText->Text = rom.Name;
+            nameText->FontSize = 16;
+            nameText->Foreground = ref new SolidColorBrush(Colors::White);
+            nameText->TextTrimming = TextTrimming::CharacterEllipsis;
+            nameText->VerticalAlignment = VerticalAlignment::Center;
             Grid::SetColumn(nameText, 1);
-            columns.Children().Append(nameText);
+            columns->Children->Append(nameText);
 
-            auto removeBorder = Border();
-            removeBorder.Background(SolidColorBrush(ColorHelper::FromArgb(255, 179, 38, 30)));
-            removeBorder.CornerRadius(CornerRadius(8, 8, 8, 8));
-            removeBorder.Margin(Thickness(8, 0, 0, 0));
-            removeBorder.VerticalAlignment(VerticalAlignment::Center);
+            auto removeBorder = ref new Border();
+            removeBorder->Background = Brush(255, 179, 38, 30);
+            removeBorder->CornerRadius = MakeCorner(8);
+            removeBorder->Margin = MakeThickness(8, 0, 0, 0);
+            removeBorder->VerticalAlignment = VerticalAlignment::Center;
             Grid::SetColumn(removeBorder, 2);
 
-            auto removeButton = Button();
-            removeButton.Content(box_value(L"\u2715"));
-            removeButton.Tag(box_value(rom.Token));
-            removeButton.Click({ this, &StartPage::RemoveRomButton_Click });
-            removeButton.Background(SolidColorBrush(Colors::Transparent()));
-            removeButton.BorderThickness(Thickness(0, 0, 0, 0));
-            removeButton.Foreground(SolidColorBrush(Colors::White()));
-            removeButton.FontSize(14);
-            removeButton.FontWeight(FontWeights::Bold());
-            removeButton.Width(34); removeButton.Height(34); removeButton.Padding(Thickness(0, 0, 0, 0));
-            removeBorder.Child(removeButton);
-            columns.Children().Append(removeBorder);
+            auto removeButton = ref new Button();
+            removeButton->Content = ref new String(L"\u2715");
+            removeButton->Tag = rom.Token;
+            removeButton->Click += ref new RoutedEventHandler(this, &StartPage::RemoveRomButton_Click);
+            removeButton->Background = ref new SolidColorBrush(Colors::Transparent);
+            removeButton->BorderThickness = MakeThickness(0, 0, 0, 0);
+            removeButton->Foreground = ref new SolidColorBrush(Colors::White);
+            removeButton->FontSize = 14;
+            removeButton->FontWeight = FontWeights::Bold;
+            removeButton->Width = 34; removeButton->Height = 34;
+            removeButton->Padding = MakeThickness(0, 0, 0, 0);
+            removeBorder->Child = removeButton;
+            columns->Children->Append(removeBorder);
 
-            card.Child(columns);
+            card->Child = columns;
 
-            auto item = ListViewItem();
-            item.Content(card);
-            item.Tag(box_value(rom.Token));
-            item.HorizontalContentAlignment(HorizontalAlignment::Stretch);
-            RecentList().Items().Append(item);
+            auto item = ref new ListViewItem();
+            item->Content = card;
+            item->Tag = rom.Token;
+            item->HorizontalContentAlignment = HorizontalAlignment::Stretch;
+            RecentList->Items->Append(item);
         }
 
-        LoadIconsAsync(std::move(items));
+        LoadIconsAsync(items);
     }
 
-    fire_and_forget StartPage::LoadIconsAsync(std::vector<RecentRoms::Entry> items)
+    void StartPage::LoadIconsAsync(std::vector<RecentRoms::Entry> items)
     {
-        auto lifetime = get_strong();
-        auto fal = StorageApplicationPermissions::FutureAccessList();
+        StartPage^ self = this;
         for (auto const& rom : items)
         {
-            try
+            String^ token = rom.Token;
+            create_task(StorageApplicationPermissions::FutureAccessList->GetFileAsync(token),
+                        task_continuation_context::use_current())
+                .then([self, token](StorageFile^ file) -> task<WriteableBitmap^>
             {
-                StorageFile file = co_await fal.GetFileAsync(rom.Token);
                 if (!file)
-                    continue;
-                auto bitmap = co_await ExtractNdsIconAsync(file);
-                auto it = m_iconImages.find(rom.Token);
-                if (bitmap && it != m_iconImages.end())
+                    return task_from_result<WriteableBitmap^>(nullptr);
+                return create_task(ExtractNdsIconAsync(file), task_continuation_context::use_current());
+            }, task_continuation_context::use_current())
+                .then([self, token](task<WriteableBitmap^> t)
+            {
+                try
                 {
-                    it->second.Source(bitmap);
-                    it->second.Visibility(Visibility::Visible);
-                    // Hide the fallback glyph in the same icon grid.
-                    auto parent = it->second.Parent().try_as<Grid>();
-                    if (parent && parent.Children().Size() > 0)
+                    WriteableBitmap^ bitmap = t.get();
+                    auto it = self->m_iconImages.find(ToWide(token));
+                    if (bitmap && it != self->m_iconImages.end())
                     {
-                        if (auto glyph = parent.Children().GetAt(0).try_as<TextBlock>())
-                            glyph.Visibility(Visibility::Collapsed);
+                        it->second->Source = bitmap;
+                        it->second->Visibility = Visibility::Visible;
+                        // Hide the fallback glyph in the same icon grid.
+                        auto parent = dynamic_cast<Grid^>(it->second->Parent);
+                        if (parent && parent->Children->Size > 0)
+                        {
+                            auto glyph = dynamic_cast<TextBlock^>(parent->Children->GetAt(0));
+                            if (glyph)
+                                glyph->Visibility = Visibility::Collapsed;
+                        }
                     }
                 }
-            }
-            catch (...)
-            {
-                // Keep the fallback glyph if the ROM cannot be read right now.
-            }
+                catch (...)
+                {
+                    // Keep the fallback glyph if the ROM cannot be read right now.
+                }
+            }, task_continuation_context::use_current());
         }
     }
 
-    void StartPage::OpenRomButton_Click(winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
+    void StartPage::OpenRomButton_Click(Object^, RoutedEventArgs^)
     {
         OpenRomAsync();
     }
 
-    fire_and_forget StartPage::OpenRomAsync()
+    void StartPage::OpenRomAsync()
     {
-        auto lifetime = get_strong();
-        FileOpenPicker picker;
-        picker.SuggestedStartLocation(PickerLocationId::DocumentsLibrary);
-        picker.ViewMode(PickerViewMode::List);
-        picker.FileTypeFilter().Append(L".nds");
+        StartPage^ self = this;
+        auto picker = ref new FileOpenPicker();
+        picker->SuggestedStartLocation = PickerLocationId::DocumentsLibrary;
+        picker->ViewMode = PickerViewMode::List;
+        picker->FileTypeFilter->Append(ref new String(L".nds"));
 
-        StorageFile file = co_await picker.PickSingleFileAsync();
-        if (!file)
-            co_return;
+        create_task(picker->PickSingleFileAsync(), task_continuation_context::use_current())
+            .then([self](StorageFile^ file)
+        {
+            if (!file)
+                return;
 
-        hstring token = RecentRoms::Add(file);
-        if (token.empty())
-            co_return;
-        Frame().Navigate(xaml_typename<MelonDsUwpCpp::MainPage>(), box_value(token));
+            String^ token = RecentRoms::Add(file);
+            if (!token || token->Length() == 0)
+                return;
+            self->Frame->Navigate(MainPage::typeid, token);
+        }, task_continuation_context::use_current());
     }
 
-    void StartPage::RecentList_SelectionChanged(winrt::Windows::Foundation::IInspectable const&, SelectionChangedEventArgs const& e)
+    void StartPage::RecentList_SelectionChanged(Object^, SelectionChangedEventArgs^ e)
     {
-        RecentList().SelectedItem(nullptr);
-        if (e.AddedItems().Size() == 0)
+        RecentList->SelectedItem = nullptr;
+        if (e->AddedItems->Size == 0)
             return;
 
-        auto item = e.AddedItems().GetAt(0).try_as<ListViewItem>();
+        auto item = dynamic_cast<ListViewItem^>(e->AddedItems->GetAt(0));
         if (!item)
             return;
-        hstring token = unbox_value_or<hstring>(item.Tag(), L"");
-        if (token.empty())
+        String^ token = dynamic_cast<String^>(item->Tag);
+        if (!token || token->Length() == 0)
             return;
 
         SelectRomAsync(token);
     }
 
-    fire_and_forget StartPage::SelectRomAsync(hstring const& token)
+    void StartPage::SelectRomAsync(String^ token)
     {
-        auto lifetime = get_strong();
-        try
+        StartPage^ self = this;
+        create_task(StorageApplicationPermissions::FutureAccessList->GetFileAsync(token),
+                    task_continuation_context::use_current())
+            .then([self, token](task<StorageFile^> t)
         {
-            StorageFile file = co_await StorageApplicationPermissions::FutureAccessList().GetFileAsync(token);
-            if (!file)
+            try
+            {
+                StorageFile^ file = t.get();
+                if (!file)
+                {
+                    RecentRoms::Remove(token);
+                    self->Refresh();
+                    return;
+                }
+                RecentRoms::Touch(token);
+                self->Frame->Navigate(MainPage::typeid, token);
+            }
+            catch (...)
             {
                 RecentRoms::Remove(token);
-                Refresh();
-                co_return;
+                self->Refresh();
             }
-            RecentRoms::Touch(token);
-            Frame().Navigate(xaml_typename<MelonDsUwpCpp::MainPage>(), box_value(token));
-        }
-        catch (...)
-        {
-            RecentRoms::Remove(token);
-            Refresh();
-        }
+        }, task_continuation_context::use_current());
     }
 
-    void StartPage::RemoveRomButton_Click(winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&)
+    void StartPage::RemoveRomButton_Click(Object^ sender, RoutedEventArgs^)
     {
-        auto button = sender.try_as<FrameworkElement>();
-        if (!button)
-            return;
-        hstring token = unbox_value_or<hstring>(button.Tag(), L"");
-        if (token.empty())
+        String^ token = TagOrNull(sender);
+        if (!token || token->Length() == 0)
             return;
         RecentRoms::Remove(token);
         Refresh();

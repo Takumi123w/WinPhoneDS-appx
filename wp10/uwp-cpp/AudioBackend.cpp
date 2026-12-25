@@ -2,21 +2,23 @@
 #include "BitmapUtil.h"
 #include "AudioBackend.h"
 
-using namespace winrt;
-using namespace winrt::Windows::Foundation;
-using namespace winrt::Windows::Foundation::Metadata;
-using namespace winrt::Windows::Media;
-using namespace winrt::Windows::Media::Audio;
-using namespace winrt::Windows::Media::Core;
-using namespace winrt::Windows::Media::MediaProperties;
-using namespace winrt::Windows::Media::Render;
-using namespace winrt::Windows::Storage::Streams;
-using namespace winrt::Windows::UI::Xaml::Controls;
+using namespace concurrency;
+using namespace Platform;
+using namespace Windows::Foundation;
+using namespace Windows::Foundation::Metadata;
+using namespace Windows::Media;
+using namespace Windows::Media::Audio;
+using namespace Windows::Media::Core;
+using namespace Windows::Media::MediaProperties;
+using namespace Windows::Media::Render;
+using namespace Windows::Storage::Streams;
+using namespace Windows::UI::Xaml::Controls;
 
 // ABI interface exposed by AudioFrame's IMemoryBufferReference.
-struct __declspec(uuid("5B0D3235-4DBA-4D44-865E-8F1D0E4FD04D")) IMemoryBufferByteAccess : ::IUnknown
+MIDL_INTERFACE("5B0D3235-4DBA-4D44-865E-8F1D0E4FD04D")
+IMemoryBufferByteAccess : IUnknown
 {
-    virtual HRESULT __stdcall GetBuffer(uint8_t** value, uint32_t* capacity) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetBuffer(uint8_t** value, uint32_t* capacity) = 0;
 };
 
 namespace MelonDsUwpCpp
@@ -25,6 +27,7 @@ namespace MelonDsUwpCpp
     {
         constexpr int AudioChunkFrames = 1024;
         constexpr int AudioSilenceFrames = 512;
+        constexpr int64_t TicksPerSecond = 10000000; // TimeSpan counts 100 ns ticks.
 
         int SanitizeRate(int rate)
         {
@@ -32,7 +35,7 @@ namespace MelonDsUwpCpp
         }
     }
 
-    AudioBackend::AudioBackend(MediaElement const& player)
+    AudioBackend::AudioBackend(MediaElement^ player)
         : m_player(player)
     {
     }
@@ -65,9 +68,9 @@ namespace MelonDsUwpCpp
         m_sessionId++;
         uint32_t sessionId = m_sessionId;
 
-        // AudioGraph was introduced in Windows 10 1607 (10.0.14393). Windows 10
-        // Mobile 10586 only has MediaStreamSource, so silently fall back there.
-        bool graphAvailable = ApiInformation::IsTypePresent(L"Windows.Media.Audio.AudioGraph");
+        // AudioGraph was introduced in Windows 10 1607. Windows 10 Mobile 10586 only
+        // has MediaStreamSource, so silently fall back there.
+        bool graphAvailable = ApiInformation::IsTypePresent(ref new String(L"Windows.Media.Audio.AudioGraph"));
         if (settings.graphMode && graphAvailable)
             StartGraphAsync(sessionId, settings);
         else
@@ -79,18 +82,22 @@ namespace MelonDsUwpCpp
         try
         {
             auto encoding = AudioEncodingProperties::CreatePcm(m_sampleRate, 2, 16);
-            auto descriptor = AudioStreamDescriptor(encoding);
-            MediaStreamSource source(descriptor);
+            auto descriptor = ref new AudioStreamDescriptor(encoding);
+            auto source = ref new MediaStreamSource(descriptor);
             int32_t bufferMs = m_sync ? m_latencyMs : (std::max)(m_latencyMs, 60);
-            source.BufferTime(TimeSpan{ static_cast<int64_t>(bufferMs) * 10000 });
-            source.CanSeek(false);
-            m_startingToken = source.Starting({ this, &AudioBackend::AudioSource_Starting });
-            m_sampleToken = source.SampleRequested({ this, &AudioBackend::AudioSource_SampleRequested });
+            TimeSpan buffer{ static_cast<int64_t>(bufferMs) * 10000 };
+            source->BufferTime = buffer;
+            source->CanSeek = false;
+
+            m_startingToken = source->Starting += ref new TypedEventHandler<MediaStreamSource^, MediaStreamSourceStartingEventArgs^>(
+                [this](MediaStreamSource^ s, MediaStreamSourceStartingEventArgs^ a) { AudioSource_Starting(s, a); });
+            m_sampleToken = source->SampleRequested += ref new TypedEventHandler<MediaStreamSource^, MediaStreamSourceSampleRequestedEventArgs^>(
+                [this](MediaStreamSource^ s, MediaStreamSourceSampleRequestedEventArgs^ a) { AudioSource_SampleRequested(s, a); });
 
             m_audioSource = source;
             m_active = true;
-            m_player.SetMediaStreamSource(source);
-            m_player.Play();
+            m_player->SetMediaStreamSource(source);
+            m_player->Play();
         }
         catch (...)
         {
@@ -99,65 +106,75 @@ namespace MelonDsUwpCpp
         }
     }
 
-    fire_and_forget AudioBackend::StartGraphAsync(uint32_t sessionId, AudioSettings)
+    void AudioBackend::StartGraphAsync(uint32_t sessionId, AudioSettings)
     {
-        auto lifetime = shared_from_this();
-        try
+        auto self = shared_from_this();
+        auto settings = ref new AudioGraphSettings(AudioRenderCategory::GameEffects);
+        if (!m_sync || m_latencyMs <= 50)
         {
-            AudioGraphSettings settings(AudioRenderCategory::GameEffects);
-            if (!m_sync || m_latencyMs <= 50)
-            {
-                settings.QuantumSizeSelectionMode(QuantumSizeSelectionMode::LowestLatency);
-            }
-            else if (m_latencyMs <= 100)
-            {
-                settings.QuantumSizeSelectionMode(QuantumSizeSelectionMode::SystemDefault);
-            }
-            else
-            {
-                settings.QuantumSizeSelectionMode(QuantumSizeSelectionMode::ClosestToDesired);
-                settings.DesiredSamplesPerQuantum(static_cast<uint32_t>(m_sampleRate * m_latencyMs / 1000));
-            }
-
-            auto createResult = co_await AudioGraph::CreateAsync(settings);
-            if (sessionId != m_sessionId)
-            {
-                if (createResult.Status() == AudioGraphCreationStatus::Success && createResult.Graph())
-                    createResult.Graph().Close();
-                co_return;
-            }
-            if (createResult.Status() != AudioGraphCreationStatus::Success)
-                co_return;
-
-            auto graph = createResult.Graph();
-            auto outputResult = co_await graph.CreateDeviceOutputNodeAsync();
-            if (sessionId != m_sessionId)
-            {
-                graph.Close();
-                co_return;
-            }
-            if (outputResult.Status() != AudioDeviceNodeCreationStatus::Success)
-            {
-                graph.Close();
-                co_return;
-            }
-
-            auto nodeEncoding = AudioEncodingProperties::CreatePcm(m_sampleRate, 2, 32);
-            nodeEncoding.Subtype(L"float");
-            auto inputNode = graph.CreateFrameInputNode(nodeEncoding);
-            inputNode.AddOutgoingConnection(outputResult.DeviceOutputNode());
-
-            m_audioGraph = graph;
-            m_inputNode = inputNode;
-            m_active = true;
-            m_graphToken = graph.QuantumStarted({ this, &AudioBackend::AudioGraph_QuantumStarted });
-            graph.Start();
+            settings->QuantumSizeSelectionMode = QuantumSizeSelectionMode::LowestLatency;
         }
-        catch (...)
+        else if (m_latencyMs <= 100)
         {
-            if (sessionId == m_sessionId)
-                Stop();
+            settings->QuantumSizeSelectionMode = QuantumSizeSelectionMode::SystemDefault;
         }
+        else
+        {
+            settings->QuantumSizeSelectionMode = QuantumSizeSelectionMode::ClosestToDesired;
+            settings->DesiredSamplesPerQuantum = static_cast<uint32_t>(m_sampleRate * m_latencyMs / 1000);
+        }
+
+        create_task(AudioGraph::CreateAsync(settings), task_continuation_context::use_current())
+            .then([self, sessionId](CreateAudioGraphResult^ createResult) -> task<void>
+        {
+            if (sessionId != self->m_sessionId)
+            {
+                if (createResult->Status == AudioGraphCreationStatus::Success && createResult->Graph)
+                    createResult->Graph->Close();
+                return task_from_result();
+            }
+            if (createResult->Status != AudioGraphCreationStatus::Success)
+                return task_from_result();
+
+            AudioGraph^ graph = createResult->Graph;
+            return create_task(graph->CreateDeviceOutputNodeAsync(), task_continuation_context::use_current())
+                .then([self, sessionId, graph](CreateAudioDeviceOutputNodeResult^ outputResult)
+            {
+                if (sessionId != self->m_sessionId)
+                {
+                    graph->Close();
+                    return;
+                }
+                if (outputResult->Status != AudioDeviceNodeCreationStatus::Success)
+                {
+                    graph->Close();
+                    return;
+                }
+
+                auto nodeEncoding = AudioEncodingProperties::CreatePcm(self->m_sampleRate, 2, 32);
+                nodeEncoding->Subtype = ref new String(L"float");
+                AudioFrameInputNode^ inputNode = graph->CreateFrameInputNode(nodeEncoding);
+                inputNode->AddOutgoingConnection(outputResult->DeviceOutputNode);
+
+                self->m_audioGraph = graph;
+                self->m_inputNode = inputNode;
+                self->m_active = true;
+                self->m_graphToken = graph->QuantumStarted += ref new TypedEventHandler<AudioGraph^, Object^>(
+                    [self](AudioGraph^ s, Object^ a) { self->AudioGraph_QuantumStarted(s, a); });
+                graph->Start();
+            }, task_continuation_context::use_current());
+        }, task_continuation_context::use_current()).then([self, sessionId](task<void> t)
+        {
+            try
+            {
+                t.get();
+            }
+            catch (...)
+            {
+                if (sessionId == self->m_sessionId)
+                    self->Stop();
+            }
+        }, task_continuation_context::use_current());
     }
 
     void AudioBackend::TrimAudioBacklogForNonSync()
@@ -177,18 +194,16 @@ namespace MelonDsUwpCpp
         }
     }
 
-    void AudioBackend::AudioSource_Starting(MediaStreamSource const&,
-                                            MediaStreamSourceStartingEventArgs const& args)
+    void AudioBackend::AudioSource_Starting(MediaStreamSource^, MediaStreamSourceStartingEventArgs^ args)
     {
-        args.Request().SetActualStartPosition(m_timestamp);
+        args->Request->SetActualStartPosition(m_timestamp);
     }
 
-    void AudioBackend::AudioSource_SampleRequested(MediaStreamSource const&,
-                                                   MediaStreamSourceSampleRequestedEventArgs const& args)
+    void AudioBackend::AudioSource_SampleRequested(MediaStreamSource^, MediaStreamSourceSampleRequestedEventArgs^ args)
     {
         if (!m_active)
         {
-            args.Request().Sample(nullptr);
+            args->Request->Sample = nullptr;
             return;
         }
 
@@ -229,24 +244,21 @@ namespace MelonDsUwpCpp
             }
 
             uint32_t byteCount = static_cast<uint32_t>(frames) * 4;
-            auto buffer = Buffer(byteCount);
+            auto buffer = ref new Buffer(byteCount);
             CopyToBuffer(buffer, shorts.data(), byteCount);
-            // TimeSpan counts 100 ns ticks.
-            constexpr int64_t TicksPerSecond = 10000000;
             auto sample = MediaStreamSample::CreateFromBuffer(buffer, m_timestamp);
-            TimeSpan duration{ static_cast<int64_t>(frames) * TicksPerSecond /
-                               static_cast<int64_t>(m_sampleRate.load()) };
-            sample.Duration(duration);
-            m_timestamp = TimeSpan{ m_timestamp.count() + duration.count() };
-            args.Request().Sample(sample);
+            TimeSpan duration{ static_cast<int64_t>(frames) * TicksPerSecond / static_cast<int64_t>(m_sampleRate.load()) };
+            sample->Duration = duration;
+            m_timestamp = TimeSpan{ m_timestamp.Duration + duration.Duration };
+            args->Request->Sample = sample;
         }
         catch (...)
         {
-            args.Request().Sample(nullptr);
+            args->Request->Sample = nullptr;
         }
     }
 
-    void AudioBackend::AudioGraph_QuantumStarted(AudioGraph const& sender, winrt::Windows::Foundation::IInspectable const&)
+    void AudioBackend::AudioGraph_QuantumStarted(AudioGraph^ sender, Object^)
     {
         if (!m_active || !m_inputNode)
             return;
@@ -255,7 +267,7 @@ namespace MelonDsUwpCpp
         {
             TrimAudioBacklogForNonSync();
 
-            uint32_t frames = sender.SamplesPerQuantum();
+            uint32_t frames = sender->SamplesPerQuantum;
             if (frames == 0)
                 frames = AudioSilenceFrames;
             size_t totalSamples = static_cast<size_t>(frames) * 2;
@@ -270,14 +282,15 @@ namespace MelonDsUwpCpp
                 m_lastR = m_graphSamples[(readFrames - 1) * 2 + 1];
             }
 
-            AudioFrame audioFrame(static_cast<uint32_t>(totalSamples * sizeof(float)));
+            AudioFrame^ audioFrame = ref new AudioFrame(static_cast<uint32_t>(totalSamples * sizeof(float)));
             // The locked buffer and its reference must stay alive until the samples are written.
-            auto audioBuffer = audioFrame.LockBuffer(AudioBufferAccessMode::Write);
-            auto memRef = audioBuffer.CreateReference();
-            auto byteAccess = memRef.as<IMemoryBufferByteAccess>();
+            auto audioBuffer = audioFrame->LockBuffer(AudioBufferAccessMode::Write);
+            auto memRef = audioBuffer->CreateReference();
+            Microsoft::WRL::ComPtr<IMemoryBufferByteAccess> byteAccess;
+            reinterpret_cast<IUnknown*>(memRef)->QueryInterface(IID_PPV_ARGS(&byteAccess));
             uint8_t* raw = nullptr;
             uint32_t capacity = 0;
-            check_hresult(byteAccess->GetBuffer(&raw, &capacity));
+            byteAccess->GetBuffer(&raw, &capacity);
             auto out = reinterpret_cast<float*>(raw);
             size_t maxFloats = capacity / sizeof(float);
             size_t count = (std::min)(totalSamples, maxFloats);
@@ -300,7 +313,7 @@ namespace MelonDsUwpCpp
                     out[i] = i < readSamples ? m_graphSamples[i] / 32768.0f : 0.0f;
             }
 
-            m_inputNode.AddFrame(audioFrame);
+            m_inputNode->AddFrame(audioFrame);
         }
         catch (...)
         {
@@ -317,9 +330,9 @@ namespace MelonDsUwpCpp
         {
             try
             {
-                m_audioGraph.QuantumStarted(m_graphToken);
-                m_audioGraph.Stop();
-                m_audioGraph.Close();
+                m_audioGraph->QuantumStarted -= m_graphToken;
+                m_audioGraph->Stop();
+                m_audioGraph->Close();
             }
             catch (...) {}
             m_audioGraph = nullptr;
@@ -330,16 +343,16 @@ namespace MelonDsUwpCpp
         {
             try
             {
-                m_audioSource.Starting(m_startingToken);
-                m_audioSource.SampleRequested(m_sampleToken);
+                m_audioSource->Starting -= m_startingToken;
+                m_audioSource->SampleRequested -= m_sampleToken;
             }
             catch (...) {}
             m_audioSource = nullptr;
         }
         try
         {
-            m_player.Stop();
-            m_player.Source(nullptr);
+            m_player->Stop();
+            m_player->Source = nullptr;
         }
         catch (...) {}
     }
