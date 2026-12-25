@@ -133,8 +133,12 @@
     <None Include="packages.config" />
   </ItemGroup>
   <PropertyGroup>
-    <ReferencePath>$(WindowsSDK_MetadataPath);$(ReferencePath)</ReferencePath>
   </PropertyGroup>
+  <ItemGroup>
+    <ReferencePath Include="$(WindowsSdkDir)References\$(TargetPlatformVersion)\Windows.Foundation.UniversalApiContract\15.0.0.0\Windows.Foundation.UniversalApiContract.winmd" />
+    <ReferencePath Include="$(WindowsSdkDir)References\$(TargetPlatformVersion)\Windows.Foundation.FoundationContract\4.0.0.0\Windows.Foundation.FoundationContract.winmd" />
+    <ReferencePath Include="$(WindowsSdkDir)UnionMetadata\$(TargetPlatformVersion)\Windows.winmd" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.Cpp.targets" Condition="Exists('$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.Cpp.targets')" />
 </Project>
