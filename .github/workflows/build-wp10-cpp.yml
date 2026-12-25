@@ -103,8 +103,8 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Restore NuGet packages
-        run: msbuild wp10/uwp-cpp/MelonDsUwpCpp.vcxproj /t:Restore /p:Configuration=Release /p:Platform=ARM
+      - name: Restore C++/WinRT NuGet package
+        run: nuget restore wp10/uwp-cpp/packages.config -PackagesDirectory "$env:GITHUB_WORKSPACE/packages"
 
       - name: Build ARM C++/WinRT .appx package
         shell: pwsh
