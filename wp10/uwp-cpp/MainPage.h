@@ -13,7 +13,7 @@ namespace MelonDsUwpCpp
         MainPage();
         virtual ~MainPage();
 
-        void OnNavigatedTo(Windows::UI::Xaml::Navigation::NavigationEventArgs^ e);
+        void OnNavigatedTo(Windows::UI::Xaml::Navigation::NavigationEventArgs^ e) override;
 
     private:
         void MainPage_Unloaded(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);

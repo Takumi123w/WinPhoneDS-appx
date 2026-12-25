@@ -80,7 +80,7 @@ namespace MelonDsUwpCpp
         auto items = RecentRoms::Load();
         RecentList->Items->Clear();
         m_iconImages.clear();
-        EmptyText->Visibility = items.empty() ? Visibility::Visible : Visibility::Collapsed;
+        EmptyText->Visibility = items.empty() ? Windows::UI::Xaml::Visibility::Visible : Windows::UI::Xaml::Visibility::Collapsed;
 
         for (auto const& rom : items)
         {
@@ -105,21 +105,21 @@ namespace MelonDsUwpCpp
             iconBox->Width = 40; iconBox->Height = 40; iconBox->CornerRadius = MakeCorner(8);
             iconBox->Background = Brush(255, 38, 38, 38);
             iconBox->Margin = MakeThickness(0, 0, 12, 0);
-            iconBox->VerticalAlignment = VerticalAlignment::Center;
+            iconBox->VerticalAlignment = Windows::UI::Xaml::VerticalAlignment::Center;
             Grid::SetColumn(iconBox, 0);
 
             auto placeholder = ref new TextBlock();
             placeholder->Text = ref new String(L"\u25A3");
             placeholder->FontSize = 20;
             placeholder->Foreground = Brush(255, 0, 171, 169);
-            placeholder->HorizontalAlignment = HorizontalAlignment::Center;
-            placeholder->VerticalAlignment = VerticalAlignment::Center;
+            placeholder->HorizontalAlignment = Windows::UI::Xaml::HorizontalAlignment::Center;
+            placeholder->VerticalAlignment = Windows::UI::Xaml::VerticalAlignment::Center;
 
             auto iconImage = ref new Image();
-            iconImage->Width = 32; iconImage->Height = 32; iconImage->Stretch = Stretch::Uniform;
-            iconImage->HorizontalAlignment = HorizontalAlignment::Center;
-            iconImage->VerticalAlignment = VerticalAlignment::Center;
-            iconImage->Visibility = Visibility::Collapsed;
+            iconImage->Width = 32; iconImage->Height = 32; iconImage->Stretch = Windows::UI::Xaml::Media::Stretch::Uniform;
+            iconImage->HorizontalAlignment = Windows::UI::Xaml::HorizontalAlignment::Center;
+            iconImage->VerticalAlignment = Windows::UI::Xaml::VerticalAlignment::Center;
+            iconImage->Visibility = Windows::UI::Xaml::Visibility::Collapsed;
             m_iconImages.emplace(ToWide(rom.Token), iconImage);
 
             auto iconGrid = ref new Grid();
@@ -133,7 +133,7 @@ namespace MelonDsUwpCpp
             nameText->FontSize = 16;
             nameText->Foreground = ref new SolidColorBrush(Colors::White);
             nameText->TextTrimming = TextTrimming::CharacterEllipsis;
-            nameText->VerticalAlignment = VerticalAlignment::Center;
+            nameText->VerticalAlignment = Windows::UI::Xaml::VerticalAlignment::Center;
             Grid::SetColumn(nameText, 1);
             columns->Children->Append(nameText);
 
@@ -141,7 +141,7 @@ namespace MelonDsUwpCpp
             removeBorder->Background = Brush(255, 179, 38, 30);
             removeBorder->CornerRadius = MakeCorner(8);
             removeBorder->Margin = MakeThickness(8, 0, 0, 0);
-            removeBorder->VerticalAlignment = VerticalAlignment::Center;
+            removeBorder->VerticalAlignment = Windows::UI::Xaml::VerticalAlignment::Center;
             Grid::SetColumn(removeBorder, 2);
 
             auto removeButton = ref new Button();
@@ -163,7 +163,7 @@ namespace MelonDsUwpCpp
             auto item = ref new ListViewItem();
             item->Content = card;
             item->Tag = rom.Token;
-            item->HorizontalContentAlignment = HorizontalAlignment::Stretch;
+            item->HorizontalContentAlignment = Windows::UI::Xaml::HorizontalAlignment::Stretch;
             RecentList->Items->Append(item);
         }
 
@@ -193,14 +193,14 @@ namespace MelonDsUwpCpp
                     if (bitmap && it != self->m_iconImages.end())
                     {
                         it->second->Source = bitmap;
-                        it->second->Visibility = Visibility::Visible;
+                        it->second->Visibility = Windows::UI::Xaml::Visibility::Visible;
                         // Hide the fallback glyph in the same icon grid.
                         auto parent = dynamic_cast<Grid^>(it->second->Parent);
                         if (parent && parent->Children->Size > 0)
                         {
                             auto glyph = dynamic_cast<TextBlock^>(parent->Children->GetAt(0));
                             if (glyph)
-                                glyph->Visibility = Visibility::Collapsed;
+                                glyph->Visibility = Windows::UI::Xaml::Visibility::Collapsed;
                         }
                     }
                 }

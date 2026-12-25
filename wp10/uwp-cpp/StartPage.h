@@ -10,7 +10,7 @@ namespace MelonDsUwpCpp
     {
     public:
         StartPage();
-        void OnNavigatedTo(Windows::UI::Xaml::Navigation::NavigationEventArgs^ e);
+        void OnNavigatedTo(Windows::UI::Xaml::Navigation::NavigationEventArgs^ e) override;
 
     private:
         void AppSettingsButton_Click(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);

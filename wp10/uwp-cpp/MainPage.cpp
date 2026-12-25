@@ -156,11 +156,11 @@ namespace MelonDsUwpCpp
                     if (icon)
                     {
                         self->RomIconImage->Source = icon;
-                        self->RomIconBorder->Visibility = Visibility::Visible;
+                        self->RomIconBorder->Visibility = Windows::UI::Xaml::Visibility::Visible;
                     }
                     else
                     {
-                        self->RomIconBorder->Visibility = Visibility::Collapsed;
+                        self->RomIconBorder->Visibility = Windows::UI::Xaml::Visibility::Collapsed;
                     }
 
                     self->InitRenderPresenter();
@@ -304,8 +304,8 @@ namespace MelonDsUwpCpp
             return;
         }
 
-        Screen->Visibility = Visibility::Collapsed;
-        GpuScreen->Visibility = Visibility::Visible;
+        Screen->Visibility = Windows::UI::Xaml::Visibility::Collapsed;
+        GpuScreen->Visibility = Windows::UI::Xaml::Visibility::Visible;
         UpdateGpuScreenSize();
 
         try
@@ -328,8 +328,8 @@ namespace MelonDsUwpCpp
     void MainPage::SwitchToCpuPresenter()
     {
         m_gpuPresenterActive = false;
-        GpuScreen->Visibility = Visibility::Collapsed;
-        Screen->Visibility = Visibility::Visible;
+        GpuScreen->Visibility = Windows::UI::Xaml::Visibility::Collapsed;
+        Screen->Visibility = Windows::UI::Xaml::Visibility::Visible;
         try { mel_gpu_shutdown(); }
         catch (...) {}
     }
@@ -359,7 +359,7 @@ namespace MelonDsUwpCpp
     void MainPage::ApplyPerfOverlayVisibility(bool visible)
     {
         m_perfOverlayEnabled = visible;
-        PerfOverlay->Visibility = visible ? Visibility::Visible : Visibility::Collapsed;
+        PerfOverlay->Visibility = visible ? Windows::UI::Xaml::Visibility::Visible : Windows::UI::Xaml::Visibility::Collapsed;
         PerfOverlayToggleItem->IsChecked = visible;
     }
 
@@ -372,7 +372,7 @@ namespace MelonDsUwpCpp
 
     void MainPage::ApplyKeypadVisibility(bool visible)
     {
-        KeypadPanel->Visibility = visible ? Visibility::Visible : Visibility::Collapsed;
+        KeypadPanel->Visibility = visible ? Windows::UI::Xaml::Visibility::Visible : Windows::UI::Xaml::Visibility::Collapsed;
         KeypadToggleItem->IsChecked = visible;
     }
 
@@ -564,7 +564,7 @@ namespace MelonDsUwpCpp
                 self->LogText->Text = ref new String(L"No emulator log yet. Open a ROM first.");
             }
             self->CopyLogButton->Content = ref new String(L"Copy");
-            self->LogOverlay->Visibility = Visibility::Visible;
+            self->LogOverlay->Visibility = Windows::UI::Xaml::Visibility::Visible;
         }, task_continuation_context::use_current());
     }
 
@@ -607,7 +607,7 @@ namespace MelonDsUwpCpp
 
     void MainPage::CloseLogButton_Click(Object^, RoutedEventArgs^)
     {
-        LogOverlay->Visibility = Visibility::Collapsed;
+        LogOverlay->Visibility = Windows::UI::Xaml::Visibility::Collapsed;
     }
 
     void MainPage::CopyLogButton_Click(Object^, RoutedEventArgs^)
