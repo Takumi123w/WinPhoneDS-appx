@@ -130,13 +130,6 @@ jobs:
           Copy-Item $fw.FullName -Destination $dest
           Write-Host ("Copied framework: " + $fw.Name)
 
-      - name: Locate store-app VC runtime DLLs (temporary)
-        shell: pwsh
-        run: |
-          $vc = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC"
-          Get-ChildItem -Path $vc -Recurse -Filter "*_app.dll" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("RT: " + $_.FullName) }
-          Write-Host "RT-done"
-
       - name: Verify package contents (no C#, ANGLE present)
         shell: pwsh
         run: |
