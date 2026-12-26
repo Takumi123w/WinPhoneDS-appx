@@ -145,37 +145,51 @@ namespace MelonDsUwpCpp
                     (std::wstring(AppSettings::RomFrameskipPrefix) + ToWide(romKey)).c_str(),
                     AppSettings::FrameskipDynamic));
 
-                return ExtractNdsIconAsync(copy)
-                    .then([self, source](WriteableBitmap^ icon)
-                {
-                    if (self->m_navigatingAway)
-                    {
-                        mel_shutdown();
-                        return;
-                    }
-                    if (icon)
-                    {
-                        self->RomIconImage->Source = icon;
-                        self->RomIconBorder->Visibility = Windows::UI::Xaml::Visibility::Visible;
-                    }
-                    else
-                    {
-                        self->RomIconBorder->Visibility = Windows::UI::Xaml::Visibility::Collapsed;
-                    }
+                // Start the presenter, audio, and render loop immediately without
+                // chaining another PPL continuation onto the icon decode task.
+                // (An unobserved exception in a nested PPL continuation triggers
+                // Concurrency::_ReportUnobservedException / STATUS_BREAKPOINT 0x80000003.)
+                self->InitRenderPresenter();
+                self->ApplyPerfOverlayVisibility(AppSettings::GetBool(AppSettings::PerfOverlayKey, true));
+                self->m_perfWindowStart = std::chrono::steady_clock::now();
+                self->m_perfCpuMsAccum = 0.0;
+                self->m_perfGpuMsAccum = 0.0;
+                self->m_perfFrames = 0;
+                self->m_perfDrawn = 0;
+                self->StartAudio();
+                self->StatusText->Text = source->Name;
+                self->m_running = true;
+                self->m_renderingToken = CompositionTarget::Rendering +=
+                    ref new EventHandler<Object^>(self, &MainPage::OnRendering);
 
-                    self->InitRenderPresenter();
-                    self->ApplyPerfOverlayVisibility(AppSettings::GetBool(AppSettings::PerfOverlayKey, true));
-                    self->m_perfWindowStart = std::chrono::steady_clock::now();
-                    self->m_perfCpuMsAccum = 0.0;
-                    self->m_perfGpuMsAccum = 0.0;
-                    self->m_perfFrames = 0;
-                    self->m_perfDrawn = 0;
-                    self->StartAudio();
-                    self->StatusText->Text = source->Name;
-                    self->m_running = true;
-                    self->m_renderingToken = CompositionTarget::Rendering +=
-                        ref new EventHandler<Object^>(self, &MainPage::OnRendering);
-                }, task_continuation_context::use_current());
+                // Load the banner icon best-effort; never fail or abort emulation.
+                auto dispatcher = self->Dispatcher;
+                ExtractNdsIconAsync(copy).then([self, dispatcher](task<WriteableBitmap^> iconTask)
+                {
+                    WriteableBitmap^ icon = nullptr;
+                    try { icon = iconTask.get(); }
+                    catch (...) { icon = nullptr; }
+
+                    auto apply = [self, icon]()
+                    {
+                        if (self->m_navigatingAway)
+                            return;
+                        if (icon)
+                        {
+                            self->RomIconImage->Source = icon;
+                            self->RomIconBorder->Visibility = Windows::UI::Xaml::Visibility::Visible;
+                        }
+                        else
+                        {
+                            self->RomIconBorder->Visibility = Windows::UI::Xaml::Visibility::Collapsed;
+                        }
+                    };
+                    if (dispatcher)
+                        dispatcher->RunAsync(Windows::UI::Core::CoreDispatcherPriority::Normal,
+                                             ref new Windows::UI::Core::DispatchedHandler(apply));
+                });
+
+                return task_from_result();
             }, task_continuation_context::use_current());
         }, task_continuation_context::use_current())
             .then([self](task<void> t)
