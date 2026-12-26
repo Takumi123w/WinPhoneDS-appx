@@ -229,13 +229,25 @@ namespace MelonDsUwpCpp
     void StartPage::OpenRomAsync()
     {
         StartPage^ self = this;
-        auto picker = ref new FileOpenPicker();
-        picker->SuggestedStartLocation = PickerLocationId::DocumentsLibrary;
-        picker->ViewMode = PickerViewMode::List;
-        picker->FileTypeFilter->Append(ref new String(L".nds"));
+        task<StorageFile^> pickTask;
+        try
+        {
+            // No SuggestedStartLocation: DocumentsLibrary is not a dependable picker
+            // location on Windows Phone and can fail as soon as the picker is set up.
+            auto picker = ref new FileOpenPicker();
+            picker->ViewMode = PickerViewMode::List;
+            picker->FileTypeFilter->Append(ref new String(L".nds"));
+            pickTask = create_task(picker->PickSingleFileAsync());
+        }
+        catch (Platform::Exception^ ex)
+        {
+            std::wstring message = L"Could not open the file picker: ";
+            message += ex->Message->Data();
+            ShowRomOpenError(ref new String(message.c_str()));
+            return;
+        }
 
-        create_task(picker->PickSingleFileAsync(), task_continuation_context::use_current())
-            .then([self](task<StorageFile^> t)
+        pickTask.then([self](task<StorageFile^> t)
         {
             try
             {
