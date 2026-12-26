@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # UWP packages do not ship the VC runtime DLLs, so link the CRT statically.
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
 
 # Path to the melonDS core source (passed by CI).
 set(MELON_CORE_DIR "" CACHE PATH "melonDS core source directory")
