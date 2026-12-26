@@ -65,9 +65,8 @@ AudioInterpolation SanitizeInterpolation(int interp)
 // Standard mapping: 0=A 1=B 2=Select 3=Start 4=Right 5=Left 6=Up 7=Down 8=R 9=L.
 u32 g_keyMask = 0xFFF;
 
-// WP10M always requests JIT at boot. If the OS refuses executable memory, the
-// probe in mel_boot_rom falls back to the interpreter for safety.
-bool g_jitEnabled = true;
+// Interpreter-only mode: JIT is forced off so emulation always runs on the CPU interpreter.
+bool g_jitEnabled = false;
 
 // Logs how many pixels of the current front buffer are white, black or other colours,
 // to tell a blank/white emulator output apart from a display problem.
@@ -192,31 +191,10 @@ MELONDS_BRIDGE_API int mel_boot_rom(const char* romPath)
     NDSArgs args {
         .Interpolation = SanitizeInterpolation(g_audioInterpolation),
         .OutputSampleRate = static_cast<double>(g_audioSampleRate),
+        .JIT = std::nullopt,
     };
-#ifdef JIT_ENABLED
-    // Always use JIT, but verify the AppContainer granted an executable mapping.
-    // If it didn't, fall back to the interpreter rather than crashing on a
-    // null code pointer.
-    void* probe = ARMJIT_Global::AllocateCodeMem();
-    if (probe)
-    {
-        ARMJIT_Global::FreeCodeMem(probe);
-        g_jitEnabled = true;
-        if (args.JIT)
-            args.JIT->FastMemory = false;
-        Platform::Log(Platform::Info, "boot: JIT enabled (A32 backend)");
-    }
-    else
-    {
-        g_jitEnabled = false;
-        args.JIT = std::nullopt;
-        Platform::Log(Platform::Error, "boot: JIT unavailable (no executable memory); using interpreter");
-    }
-#else
     g_jitEnabled = false;
-    args.JIT = std::nullopt;
-    Platform::Log(Platform::Error, "boot: this DLL has no JIT backend compiled in");
-#endif
+    Platform::Log(Platform::Info, "boot: interpreter-only mode (JIT disabled)");
     auto nds = std::make_unique<NDS>(std::move(args), nullptr);
     g_glRendererActive = false;
     SoftRenderer* softPtr = nullptr;
