@@ -147,3 +147,19 @@ jobs:
             wp10/uwp-cpp/**/*.appx
             wp10/uwp-cpp/**/*.cer
             wp10/uwp-cpp/melonDS_SigningKey.cer
+
+      - name: Locate appx packaging targets (temporary)
+        if: always()
+        shell: pwsh
+        run: |
+          $ms = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\MSBuild"
+          Get-ChildItem -Path $ms -Recurse -Filter "*Appx*.targets" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("AT: " + $_.FullName) }
+          Get-ChildItem -Path $ms -Recurse -Filter "*DesktopBridge*.targets" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("AT: " + $_.FullName) }
+          Get-ChildItem -Path $ms -Recurse -Filter "Microsoft.Cpp.UWP*" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("AT: " + $_.FullName) }
+          Get-ChildItem -Path $ms -Recurse -Filter "Microsoft.Cpp.WindowsStore*" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("AT: " + $_.FullName) }
+          $base = "$ms\Microsoft\WindowsXaml\v17.0\8.2"
+          foreach ($t in @("Microsoft.Windows.UI.Xaml.Cpp.targets","Microsoft.Windows.UI.Xaml.Common.targets")) {
+            $f = Join-Path $base $t
+            if (Test-Path $f) { Select-String -Path $f -Pattern "Import|Appx|Packag" | ForEach-Object { Write-Host ("IM: " + $t + ":" + $_.LineNumber + " " + $_.Line.Trim()) } }
+          }
+          Write-Host "AT-done"
