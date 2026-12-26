@@ -16,7 +16,7 @@ the melonDS core). The submodule and the Android build are untouched.
 - `wp10/bridge/bridge.cpp` — JIT is always requested at boot; probes executable memory
   and falls back to the interpreter only if the OS refuses it (logs an error).
 
-The WP10 workflows (`build-wp10-cpp.yml` for the C++/WinRT appx, `build-core-arm32.yml`
+The WP10 workflows (`build-wp10-cpp.yml` for the C++/CX appx, `build-core-arm32.yml`
 for the core) build from `wp10/core` directly — no submodule fetch, no patch, and both
 enable JIT.
 

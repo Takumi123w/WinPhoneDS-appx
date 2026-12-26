@@ -23,7 +23,7 @@
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock Text="Settings" FontSize="28" FontWeight="Bold" Foreground="#00ABA9"/>
-                <TextBlock Text="Global WinPhoneDS preferences (C++/WinRT)" FontSize="13" Foreground="#AAAAAA"/>
+                <TextBlock Text="Global WinPhoneDS preferences (C++/CX)" FontSize="13" Foreground="#AAAAAA"/>
             </StackPanel>
         </Grid>
 

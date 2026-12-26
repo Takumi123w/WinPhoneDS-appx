@@ -1,4 +1,4 @@
-// C ABI used by the C++/WinRT UWP frontend to run the melonDS core.
+// C ABI used by the C++/CX UWP frontend to run the melonDS core.
 // Uses the core's built-in FreeBIOS and generated firmware, so no Nintendo files are needed.
 #include <cstdint>
 #include <cstdio>

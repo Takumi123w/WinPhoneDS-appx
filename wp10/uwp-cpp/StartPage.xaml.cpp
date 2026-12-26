@@ -11,6 +11,7 @@ using namespace Windows::Storage;
 using namespace Windows::Storage::AccessCache;
 using namespace Windows::Storage::Pickers;
 using namespace Windows::UI;
+using namespace Windows::UI::Core;
 using namespace Windows::UI::Xaml::Media::Imaging;
 using namespace Windows::UI::Xaml;
 using namespace Windows::UI::Xaml::Controls;
@@ -212,83 +213,151 @@ namespace MelonDsUwpCpp
 
     namespace
     {
-        // The Open ROM path has no status text on this page, so surface failures in a dialog
-        // instead of letting the exception disappear inside the task chain.
-        void ShowRomOpenError(String^ message)
+        // XAML ContentDialog on the UI thread; never let error reporting fault the app.
+        void ShowRomOpenError(CoreDispatcher^ dispatcher, std::wstring const& message)
         {
-            auto dialog = ref new Windows::UI::Popups::MessageDialog(message);
-            dialog->ShowAsync();
+            try
+            {
+                auto show = [message]()
+                {
+                    try
+                    {
+                        auto dialog = ref new ContentDialog();
+                        dialog->Title = ref new String(L"Open ROM");
+                        dialog->Content = ToPlatform(message);
+                        dialog->PrimaryButtonText = ref new String(L"OK");
+                        dialog->ShowAsync();
+                    }
+                    catch (...)
+                    {
+                    }
+                };
+                if (dispatcher)
+                    dispatcher->RunAsync(CoreDispatcherPriority::Normal, ref new DispatchedHandler(show));
+                else
+                    show();
+            }
+            catch (...)
+            {
+            }
         }
+    }
+
+    // SEH boundary around the PPL/WinRT picker call; no C++ objects with
+    // destructors in this frame (C2712).
+    void StartPage::SehOpenRom(StartPage^ page, bool* ok)
+    {
+#ifdef _WIN32
+        __try { page->OpenRomAsync(); *ok = true; }
+        __except (EXCEPTION_EXECUTE_HANDLER) { *ok = false; }
+#else
+        page->OpenRomAsync();
+        *ok = true;
+#endif
     }
 
     void StartPage::OpenRomButton_Click(Object^, RoutedEventArgs^)
     {
-        OpenRomAsync();
+        bool ok = false;
+        try
+        {
+            SehOpenRom(this, &ok);
+        }
+        catch (Platform::Exception^ ex)
+        {
+            ShowRomOpenError(Dispatcher, L"Open ROM failed: " + ToWide(ex->Message));
+            return;
+        }
+        catch (...)
+        {
+            ShowRomOpenError(Dispatcher, L"Open ROM failed for an unknown reason.");
+            return;
+        }
+        if (!ok)
+            ShowRomOpenError(Dispatcher, L"Open ROM could not start. Tap again.");
     }
 
     void StartPage::OpenRomAsync()
     {
         StartPage^ self = this;
+        CoreDispatcher^ dispatcher = Dispatcher;
         task<StorageFile^> pickTask;
         try
         {
-            // No SuggestedStartLocation: DocumentsLibrary is not a dependable picker
-            // location on Windows Phone and can fail as soon as the picker is set up.
-            auto picker = ref new FileOpenPicker();
+            // Same picker setup as the working C# frontend. Keep the picker in a
+            // member so it stays alive until PickSingleFileAsync completes; on
+            // Windows 10 Mobile, releasing it while the picker is opening kills
+            // the app before any continuation can run.
+            FileOpenPicker^ picker = ref new FileOpenPicker();
+            picker->SuggestedStartLocation = PickerLocationId::DocumentsLibrary;
             picker->ViewMode = PickerViewMode::List;
-            // The picker only accepts extensions the system knows, and ".nds" is not one of them.
-            // Allow all files here and reject non-.nds files after the user picks one.
-            picker->FileTypeFilter->Append(ref new String(L"*"));
+            picker->FileTypeFilter->Append(ref new String(L".nds"));
+            m_picker = picker;
+            // Apartment-aware task created on the UI STA: the continuation runs
+            // on the UI thread by default, with no explicit context override.
             pickTask = create_task(picker->PickSingleFileAsync());
         }
         catch (Platform::Exception^ ex)
         {
-            std::wstring message = L"Could not open the file picker: ";
-            message += ex->Message->Data();
-            ShowRomOpenError(ref new String(message.c_str()));
+            m_picker = nullptr;
+            ShowRomOpenError(dispatcher, L"Could not open the file picker: " + ToWide(ex->Message));
+            return;
+        }
+        catch (...)
+        {
+            m_picker = nullptr;
+            ShowRomOpenError(dispatcher, L"Could not open the file picker.");
             return;
         }
 
-        pickTask.then([self](task<StorageFile^> t)
+        // Capture picker so the local reference survives across activation.
+        pickTask.then([self, dispatcher, picker](task<StorageFile^> t)
         {
+            self->m_picker = nullptr;
             try
             {
                 StorageFile^ file = t.get();
                 if (!file)
                     return; // user cancelled the picker
-
-                String^ name = file->FileType;
-                if (_wcsicmp(name->Data(), L".nds") != 0)
-                {
-                    ShowRomOpenError(ref new String(L"Please choose a .nds ROM file."));
-                    return;
-                }
-
-                String^ token = RecentRoms::Add(file);
-                if (!token || token->Length() == 0)
-                {
-                    ShowRomOpenError(ref new String(L"Could not remember this ROM. Try again."));
-                    return;
-                }
-
-                if (!self->Frame)
-                {
-                    ShowRomOpenError(ref new String(L"Could not open the game screen."));
-                    return;
-                }
-                self->Frame->Navigate(MainPage::typeid, token);
+                self->FinishOpenRom(file);
             }
             catch (Platform::Exception^ ex)
             {
-                std::wstring message = L"Open ROM failed: ";
-                message += ex->Message->Data();
-                ShowRomOpenError(ref new String(message.c_str()));
+                ShowRomOpenError(dispatcher, L"Open ROM failed: " + ToWide(ex->Message));
             }
             catch (...)
             {
-                ShowRomOpenError(ref new String(L"Open ROM failed for an unknown reason."));
+                ShowRomOpenError(dispatcher, L"Open ROM failed for an unknown reason.");
             }
-        }, task_continuation_context::use_current());
+        });
+    }
+
+    void StartPage::FinishOpenRom(StorageFile^ file)
+    {
+        CoreDispatcher^ dispatcher = Dispatcher;
+        if (!file)
+            return;
+
+        String^ fileType = file->FileType;
+        if (!fileType || _wcsicmp(fileType->Data(), L".nds") != 0)
+        {
+            ShowRomOpenError(dispatcher, L"Please choose a .nds ROM file.");
+            return;
+        }
+
+        String^ token = RecentRoms::Add(file);
+        if (!token || token->Length() == 0)
+        {
+            ShowRomOpenError(dispatcher, L"Could not remember this ROM. Try again.");
+            return;
+        }
+
+        if (!Frame)
+        {
+            ShowRomOpenError(dispatcher, L"Could not open the game screen.");
+            return;
+        }
+        Frame->Navigate(MainPage::typeid, token);
     }
 
     void StartPage::RecentList_SelectionChanged(Object^, SelectionChangedEventArgs^ e)

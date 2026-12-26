@@ -19,11 +19,15 @@ namespace MelonDsUwpCpp
                                          Windows::UI::Xaml::Controls::SelectionChangedEventArgs^ e);
         void RemoveRomButton_Click(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
 
+        static void SehOpenRom(StartPage^ page, bool* ok);
         void OpenRomAsync();
+        void FinishOpenRom(Windows::Storage::StorageFile^ file);
         void SelectRomAsync(Platform::String^ token);
         void LoadIconsAsync(std::vector<RecentRoms::Entry> items);
         void Refresh();
 
         std::map<std::wstring, Windows::UI::Xaml::Controls::Image^> m_iconImages;
+        // Keep the picker alive for the whole PickSingleFileAsync operation.
+        Windows::Storage::Pickers::FileOpenPicker^ m_picker;
     };
 }

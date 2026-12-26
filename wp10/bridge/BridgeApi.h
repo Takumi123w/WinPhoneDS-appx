@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// Public C ABI of melonds_bridge, shared by the Windows Phone C++ frontend and
+// Public C ABI of melonds_bridge, shared by the Windows Phone C++/CX frontend and
 // any other native host. When MELONDS_BRIDGE_STATIC is defined the bridge is
 // linked directly into the app (no DLL exports), so no P/Invoke or dynamic
 // loading is involved.
