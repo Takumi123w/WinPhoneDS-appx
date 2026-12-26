@@ -365,7 +365,7 @@ namespace MelonDsUwpCpp
 
     void MainPage::PerfOverlayToggleItem_Click(Object^, RoutedEventArgs^)
     {
-        bool visible = PerfOverlayToggleItem->IsChecked->Value;
+        bool visible = PerfOverlayToggleItem->IsChecked;
         AppSettings::SetBool(AppSettings::PerfOverlayKey, visible);
         ApplyPerfOverlayVisibility(visible);
     }
@@ -378,7 +378,7 @@ namespace MelonDsUwpCpp
 
     void MainPage::KeypadToggleItem_Click(Object^, RoutedEventArgs^)
     {
-        bool visible = KeypadToggleItem->IsChecked->Value;
+        bool visible = KeypadToggleItem->IsChecked;
         ApplyKeypadVisibility(visible);
         if (m_currentRomKey && m_currentRomKey->Length() > 0)
             AppSettings::SetBool((std::wstring(AppSettings::RomKeypadPrefix) + ToWide(m_currentRomKey)).c_str(),

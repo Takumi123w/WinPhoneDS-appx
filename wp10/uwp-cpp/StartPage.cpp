@@ -11,6 +11,7 @@ using namespace Windows::Storage;
 using namespace Windows::Storage::AccessCache;
 using namespace Windows::Storage::Pickers;
 using namespace Windows::UI;
+using namespace Windows::UI::Xaml::Media::Imaging;
 using namespace Windows::UI::Xaml;
 using namespace Windows::UI::Xaml::Controls;
 using namespace Windows::UI::Xaml::Media;
@@ -42,10 +43,7 @@ namespace MelonDsUwpCpp
 
         GridLength MakeGridLength(double value, GridUnitType type)
         {
-            GridLength g;
-            g.Value = value;
-            g.GridUnitType = type;
-            return g;
+            return GridLength(value, type);
         }
 
         SolidColorBrush^ Brush(uint8_t a, uint8_t r, uint8_t g, uint8_t b)
@@ -152,7 +150,7 @@ namespace MelonDsUwpCpp
             removeButton->BorderThickness = MakeThickness(0, 0, 0, 0);
             removeButton->Foreground = ref new SolidColorBrush(Colors::White);
             removeButton->FontSize = 14;
-            removeButton->FontWeight = FontWeights::Bold;
+            removeButton->FontWeight = Windows::UI::Text::FontWeights::Bold;
             removeButton->Width = 34; removeButton->Height = 34;
             removeButton->Padding = MakeThickness(0, 0, 0, 0);
             removeBorder->Child = removeButton;
