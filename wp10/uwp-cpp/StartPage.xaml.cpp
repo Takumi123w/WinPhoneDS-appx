@@ -236,7 +236,9 @@ namespace MelonDsUwpCpp
             // location on Windows Phone and can fail as soon as the picker is set up.
             auto picker = ref new FileOpenPicker();
             picker->ViewMode = PickerViewMode::List;
-            picker->FileTypeFilter->Append(ref new String(L".nds"));
+            // The picker only accepts extensions the system knows, and ".nds" is not one of them.
+            // Allow all files here and reject non-.nds files after the user picks one.
+            picker->FileTypeFilter->Append(ref new String(L"*"));
             pickTask = create_task(picker->PickSingleFileAsync());
         }
         catch (Platform::Exception^ ex)
@@ -254,6 +256,13 @@ namespace MelonDsUwpCpp
                 StorageFile^ file = t.get();
                 if (!file)
                     return; // user cancelled the picker
+
+                String^ name = file->FileType;
+                if (_wcsicmp(name->Data(), L".nds") != 0)
+                {
+                    ShowRomOpenError(ref new String(L"Please choose a .nds ROM file."));
+                    return;
+                }
 
                 String^ token = RecentRoms::Add(file);
                 if (!token || token->Length() == 0)
