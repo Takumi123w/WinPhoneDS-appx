@@ -21,6 +21,26 @@ namespace MelonDsUwpCpp
 {
     namespace
     {
+        // The Open ROM path has no status text on this page, so failures show in a dialog.
+        void ShowRomOpenError(String^ message)
+        {
+            auto dialog = ref new Windows::UI::Popups::MessageDialog(message);
+            dialog->ShowAsync();
+        }
+
+        // Diagnostic: record the current Open ROM step synchronously so it survives a crash.
+        void MarkRomOpenStep(const wchar_t* step)
+        {
+            try
+            {
+                ApplicationData::Current->LocalSettings->Values->Insert(
+                    ref new String(L"RomOpenStep"), ref new String(step));
+            }
+            catch (...)
+            {
+            }
+        }
+
         Thickness MakeThickness(double left, double top, double right, double bottom)
         {
             Thickness t;
@@ -65,6 +85,27 @@ namespace MelonDsUwpCpp
 
     void StartPage::OnNavigatedTo(NavigationEventArgs^)
     {
+        // Diagnostic: if the previous Open ROM press crashed, its last step marker
+        // was never cleared. Show it so the failing step is visible.
+        try
+        {
+            auto values = ApplicationData::Current->LocalSettings->Values;
+            String^ key = ref new String(L"RomOpenStep");
+            if (values->HasKey(key))
+            {
+                String^ last = dynamic_cast<String^>(values->Lookup(key));
+                values->Remove(key);
+                if (last && _wcsicmp(last->Data(), L"done") != 0)
+                {
+                    std::wstring message = L"The app stopped during Open ROM at step: ";
+                    message += last->Data();
+                    ShowRomOpenError(ref new String(message.c_str()));
+                }
+            }
+        }
+        catch (...)
+        {
+        }
         Refresh();
     }
 
@@ -210,17 +251,6 @@ namespace MelonDsUwpCpp
         }
     }
 
-    namespace
-    {
-        // The Open ROM path has no status text on this page, so surface failures in a dialog
-        // instead of letting the exception disappear inside the task chain.
-        void ShowRomOpenError(String^ message)
-        {
-            auto dialog = ref new Windows::UI::Popups::MessageDialog(message);
-            dialog->ShowAsync();
-        }
-    }
-
     void StartPage::OpenRomButton_Click(Object^, RoutedEventArgs^)
     {
         OpenRomAsync();
@@ -230,15 +260,18 @@ namespace MelonDsUwpCpp
     {
         StartPage^ self = this;
         task<StorageFile^> pickTask;
+        MarkRomOpenStep(L"1 button pressed");
         try
         {
             // No SuggestedStartLocation: DocumentsLibrary is not a dependable picker
             // location on Windows Phone and can fail as soon as the picker is set up.
+            MarkRomOpenStep(L"2 creating picker");
             auto picker = ref new FileOpenPicker();
             picker->ViewMode = PickerViewMode::List;
             // The picker only accepts extensions the system knows, and ".nds" is not one of them.
             // Allow all files here and reject non-.nds files after the user picks one.
             picker->FileTypeFilter->Append(ref new String(L"*"));
+            MarkRomOpenStep(L"3 showing picker");
             pickTask = create_task(picker->PickSingleFileAsync());
         }
         catch (Platform::Exception^ ex)
@@ -254,29 +287,39 @@ namespace MelonDsUwpCpp
             try
             {
                 StorageFile^ file = t.get();
+                MarkRomOpenStep(L"4 file returned");
                 if (!file)
+                {
+                    MarkRomOpenStep(L"done");
                     return; // user cancelled the picker
+                }
 
                 String^ name = file->FileType;
                 if (_wcsicmp(name->Data(), L".nds") != 0)
                 {
+                    MarkRomOpenStep(L"done");
                     ShowRomOpenError(ref new String(L"Please choose a .nds ROM file."));
                     return;
                 }
 
+                MarkRomOpenStep(L"5 saving recent ROM");
                 String^ token = RecentRoms::Add(file);
                 if (!token || token->Length() == 0)
                 {
+                    MarkRomOpenStep(L"done");
                     ShowRomOpenError(ref new String(L"Could not remember this ROM. Try again."));
                     return;
                 }
 
                 if (!self->Frame)
                 {
+                    MarkRomOpenStep(L"done");
                     ShowRomOpenError(ref new String(L"Could not open the game screen."));
                     return;
                 }
+                MarkRomOpenStep(L"6 navigating to game");
                 self->Frame->Navigate(MainPage::typeid, token);
+                MarkRomOpenStep(L"done");
             }
             catch (Platform::Exception^ ex)
             {
