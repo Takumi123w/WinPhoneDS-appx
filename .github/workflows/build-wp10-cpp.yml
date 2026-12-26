@@ -123,7 +123,7 @@ jobs:
           $root = "C:\Program Files (x86)\Microsoft SDKs\Windows Kits\10\ExtensionSDKs"
           $hits = Get-ChildItem -Path $root -Recurse -Filter "Microsoft.VCLibs*.appx" -ErrorAction SilentlyContinue
           $hits | ForEach-Object { Write-Host ("VCLIB: " + $_.FullName) }
-          $fw = $hits | Where-Object { $_.FullName -match "Retail" -and $_.FullName -match "arm" -and $_.Name -notmatch "Debug" -and $_.Name -notmatch "Desktop" } | Select-Object -First 1
+          $fw = $hits | Where-Object { $_.FullName -like "*\Microsoft.VCLibs\14.0\Appx\Retail\ARM\Microsoft.VCLibs.arm.14.00.appx" } | Select-Object -First 1
           if (-not $fw) { throw "VCLibs ARM framework appx not found under the Extension SDKs" }
           $dest = "wp10\uwp-cpp\Dependencies"
           New-Item -ItemType Directory -Force -Path $dest | Out-Null
