@@ -1,6 +1,6 @@
 #include "pch.h"
-#include "App.h"
-#include "StartPage.h"
+#include "App.xaml.h"
+#include "StartPage.xaml.h"
 
 using namespace Platform;
 using namespace Windows::ApplicationModel;

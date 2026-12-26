@@ -1,9 +1,9 @@
 #include "pch.h"
 #include "AppSettings.h"
 #include "BitmapUtil.h"
-#include "MainPage.h"
+#include "MainPage.xaml.h"
 #include "NdsIconHelper.h"
-#include "StartPage.h"
+#include "StartPage.xaml.h"
 
 using namespace concurrency;
 using namespace Platform;

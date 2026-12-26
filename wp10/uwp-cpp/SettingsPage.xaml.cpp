@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "AppSettings.h"
-#include "SettingsPage.h"
-#include "StartPage.h"
+#include "SettingsPage.xaml.h"
+#include "StartPage.xaml.h"
 
 using namespace Platform;
 using namespace Windows::UI;

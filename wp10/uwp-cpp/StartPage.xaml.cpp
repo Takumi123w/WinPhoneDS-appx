@@ -1,7 +1,7 @@
 #include "pch.h"
-#include "StartPage.h"
-#include "MainPage.h"
-#include "SettingsPage.h"
+#include "StartPage.xaml.h"
+#include "MainPage.xaml.h"
+#include "SettingsPage.xaml.h"
 #include "NdsIconHelper.h"
 
 using namespace concurrency;
