@@ -6,7 +6,7 @@
   IgnorableNamespaces="uap mp">
   <Identity
     Name="WinPhoneDS.Cpp"
-    Publisher="CN=WinPhoneDS"
+    Publisher="CN=melonDS"
     Version="1.0.0.0" />
   <mp:PhoneIdentity PhoneProductId="87507fcc-4c4f-4da1-a640-12c79e3ad3ff" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
   <Properties>
@@ -16,6 +16,8 @@
   </Properties>
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.10586.0" MaxVersionTested="10.0.19041.0" />
+    <!-- C++/CX (/ZW, /MD) needs the Visual C++ runtime framework package. -->
+    <PackageDependency Name="Microsoft.VCLibs.140.00.UWP" MinVersion="14.0.24605.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
   </Dependencies>
   <Resources>
     <Resource Language="en-us"/>
