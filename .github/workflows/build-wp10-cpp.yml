@@ -146,13 +146,3 @@ jobs:
             wp10/uwp-cpp/**/*.appx
             wp10/uwp-cpp/**/*.cer
             wp10/uwp-cpp/melonDS_SigningKey.cer
-
-      - name: Inspect generated XAML sources (temporary)
-        if: always()
-        shell: pwsh
-        run: |
-          Get-ChildItem -Path "wp10\uwp-cpp\Generated Files" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("GF: " + $_.Name + " " + $_.Length) }
-          Get-ChildItem -Path "wp10\uwp-cpp\Generated Files" -Filter *.g.h -ErrorAction SilentlyContinue | ForEach-Object { Select-String -Path $_.FullName -Pattern "InitializeComponent|GetBindingConnector|include" | ForEach-Object { Write-Host ("IC: " + $_.Filename + ":" + $_.LineNumber + " " + $_.Line) } }
-          $f = "wp10\uwp-cpp\Generated Files\XamlTypeInfo.Impl.g.cpp"
-          if (Test-Path $f) { Select-String -Path $f -Pattern "InitializeComponent|GetBindingConnector|GetXamlType|#include" | ForEach-Object { Write-Host ("IM: " + $_.LineNumber + " " + $_.Line) } }
-          Write-Host "IC-done"
