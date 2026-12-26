@@ -130,6 +130,26 @@ jobs:
           Copy-Item $fw.FullName -Destination $dest
           Write-Host ("Copied framework: " + $fw.Name)
 
+      - name: Bundle app and VCLibs framework into one signed .appxbundle
+        shell: pwsh
+        run: |
+          $bin = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64"
+          $makeappx = Join-Path $bin "makeappx.exe"
+          $signtool = Join-Path $bin "signtool.exe"
+          $app = Get-ChildItem -Path wp10/uwp-cpp -Recurse -Filter *.appx | Where-Object { $_.Name -notlike "Microsoft.VCLibs*" } | Select-Object -First 1
+          if (-not $app) { throw "No app .appx to bundle" }
+          $stage = "wp10\uwp-cpp\BundleStage"
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item $app.FullName -Destination $stage
+          Copy-Item "wp10\uwp-cpp\Dependencies\Microsoft.VCLibs.arm.14.00.appx" -Destination $stage
+          $out = "wp10\uwp-cpp\WinPhoneDS.Cpp.appxbundle"
+          & $makeappx bundle /d $stage /p $out /o
+          if ($LASTEXITCODE -ne 0) { throw "makeappx bundle failed" }
+          & $signtool sign /fd SHA256 /f "wp10\uwp-cpp\melonDS_SigningKey.pfx" /p lumia123 $out
+          if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
+          Write-Host ("Bundled: " + $out)
+
       - name: Verify package contents (no C#, ANGLE present)
         shell: pwsh
         run: |
@@ -155,5 +175,6 @@ jobs:
           name: winphoneds-cpp-arm-jit-appx
           path: |
             wp10/uwp-cpp/**/*.appx
+            wp10/uwp-cpp/**/*.appxbundle
             wp10/uwp-cpp/**/*.cer
             wp10/uwp-cpp/melonDS_SigningKey.cer
