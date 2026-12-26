@@ -180,7 +180,7 @@ namespace MelonDsUwpCpp
             {
                 if (!file)
                     return task_from_result<WriteableBitmap^>(nullptr);
-                return create_task(ExtractNdsIconAsync(file), task_continuation_context::use_current());
+                return ExtractNdsIconAsync(file);
             }, task_continuation_context::use_current())
                 .then([self, token](task<WriteableBitmap^> t)
             {
