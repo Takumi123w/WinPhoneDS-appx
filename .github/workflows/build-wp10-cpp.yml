@@ -117,11 +117,24 @@ jobs:
             /p:PackageCertificateKeyFile="$env:GITHUB_WORKSPACE\wp10\uwp-cpp\melonDS_SigningKey.pfx" `
             /p:PackageCertificatePassword=lumia123
 
+      - name: Collect VCLibs ARM framework package
+        shell: pwsh
+        run: |
+          $root = "C:\Program Files (x86)\Microsoft SDKs\Windows Kits\10\ExtensionSDKs"
+          $hits = Get-ChildItem -Path $root -Recurse -Filter "Microsoft.VCLibs*.appx" -ErrorAction SilentlyContinue
+          $hits | ForEach-Object { Write-Host ("VCLIB: " + $_.FullName) }
+          $fw = $hits | Where-Object { $_.FullName -match "Retail" -and $_.FullName -match "arm" -and $_.Name -notmatch "Debug" -and $_.Name -notmatch "Desktop" } | Select-Object -First 1
+          if (-not $fw) { throw "VCLibs ARM framework appx not found under the Extension SDKs" }
+          $dest = "wp10\uwp-cpp\Dependencies"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Copy-Item $fw.FullName -Destination $dest
+          Write-Host ("Copied framework: " + $fw.Name)
+
       - name: Verify package contents (no C#, ANGLE present)
         shell: pwsh
         run: |
           $pkg = Get-ChildItem -Path wp10/uwp-cpp -Recurse -Filter *.appx |
-            Where-Object { $_.Name -notlike "*Dependencies*" } | Select-Object -First 1
+            Where-Object { $_.Name -notlike "*Dependencies*" -and $_.Name -notlike "Microsoft.VCLibs*" } | Select-Object -First 1
           if (-not $pkg) { throw "No .appx produced" }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
