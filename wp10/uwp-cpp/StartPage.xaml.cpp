@@ -210,6 +210,17 @@ namespace MelonDsUwpCpp
         }
     }
 
+    namespace
+    {
+        // The Open ROM path has no status text on this page, so surface failures in a dialog
+        // instead of letting the exception disappear inside the task chain.
+        void ShowRomOpenError(String^ message)
+        {
+            auto dialog = ref new Windows::UI::Popups::MessageDialog(message);
+            dialog->ShowAsync();
+        }
+    }
+
     void StartPage::OpenRomButton_Click(Object^, RoutedEventArgs^)
     {
         OpenRomAsync();
@@ -224,15 +235,38 @@ namespace MelonDsUwpCpp
         picker->FileTypeFilter->Append(ref new String(L".nds"));
 
         create_task(picker->PickSingleFileAsync(), task_continuation_context::use_current())
-            .then([self](StorageFile^ file)
+            .then([self](task<StorageFile^> t)
         {
-            if (!file)
-                return;
+            try
+            {
+                StorageFile^ file = t.get();
+                if (!file)
+                    return; // user cancelled the picker
 
-            String^ token = RecentRoms::Add(file);
-            if (!token || token->Length() == 0)
-                return;
-            self->Frame->Navigate(MainPage::typeid, token);
+                String^ token = RecentRoms::Add(file);
+                if (!token || token->Length() == 0)
+                {
+                    ShowRomOpenError(ref new String(L"Could not remember this ROM. Try again."));
+                    return;
+                }
+
+                if (!self->Frame)
+                {
+                    ShowRomOpenError(ref new String(L"Could not open the game screen."));
+                    return;
+                }
+                self->Frame->Navigate(MainPage::typeid, token);
+            }
+            catch (Platform::Exception^ ex)
+            {
+                std::wstring message = L"Open ROM failed: ";
+                message += ex->Message->Data();
+                ShowRomOpenError(ref new String(message.c_str()));
+            }
+            catch (...)
+            {
+                ShowRomOpenError(ref new String(L"Open ROM failed for an unknown reason."));
+            }
         }, task_continuation_context::use_current());
     }
 
