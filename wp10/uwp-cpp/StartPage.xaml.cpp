@@ -293,24 +293,54 @@ namespace MelonDsUwpCpp
         }
 
         // self->m_picker keeps the picker alive until the operation completes.
+        // Dispatch the completion back onto the XAML UI thread so accessing
+        // m_picker, Dispatcher, and Frame->Navigate never hits RPC_E_WRONG_THREAD
+        // if PPL resumes the task on a worker thread.
         pickTask.then([self, dispatcher](task<StorageFile^> t)
         {
-            self->m_picker = nullptr;
+            StorageFile^ file = nullptr;
+            std::wstring errorMsg;
             try
             {
-                StorageFile^ file = t.get();
-                if (!file)
-                    return; // user cancelled the picker
-                self->FinishOpenRom(file);
+                file = t.get();
             }
             catch (Platform::Exception^ ex)
             {
-                ShowRomOpenError(dispatcher, L"Open ROM failed: " + ToWide(ex->Message));
+                errorMsg = L"Open ROM failed: " + ToWide(ex->Message);
             }
             catch (...)
             {
-                ShowRomOpenError(dispatcher, L"Open ROM failed for an unknown reason.");
+                errorMsg = L"Open ROM failed for an unknown reason.";
             }
+
+            auto complete = [self, dispatcher, file, errorMsg]()
+            {
+                self->m_picker = nullptr;
+                if (!errorMsg.empty())
+                {
+                    ShowRomOpenError(dispatcher, errorMsg);
+                    return;
+                }
+                if (!file)
+                    return; // user cancelled the picker
+                try
+                {
+                    self->FinishOpenRom(file);
+                }
+                catch (Platform::Exception^ ex)
+                {
+                    ShowRomOpenError(dispatcher, L"Open ROM failed: " + ToWide(ex->Message));
+                }
+                catch (...)
+                {
+                    ShowRomOpenError(dispatcher, L"Open ROM failed for an unknown reason.");
+                }
+            };
+
+            if (dispatcher)
+                dispatcher->RunAsync(CoreDispatcherPriority::Normal, ref new DispatchedHandler(complete));
+            else
+                complete();
         });
     }
 
