@@ -46,3 +46,10 @@ inline std::wstring ToWide(Platform::String^ s)
 {
     return s ? std::wstring(s->Data()) : std::wstring();
 }
+
+// The XAML compiler's generated XamlTypeInfo.g.cpp refers to the page types, so they
+// must be visible from the precompiled header.
+#include "App.xaml.h"
+#include "StartPage.xaml.h"
+#include "MainPage.xaml.h"
+#include "SettingsPage.xaml.h"
