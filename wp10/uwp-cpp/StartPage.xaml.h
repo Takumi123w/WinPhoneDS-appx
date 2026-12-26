@@ -19,7 +19,6 @@ namespace MelonDsUwpCpp
                                          Windows::UI::Xaml::Controls::SelectionChangedEventArgs^ e);
         void RemoveRomButton_Click(Platform::Object^ sender, Windows::UI::Xaml::RoutedEventArgs^ e);
 
-        static void SehOpenRom(StartPage^ page, bool* ok);
         void OpenRomAsync();
         void FinishOpenRom(Windows::Storage::StorageFile^ file);
         void SelectRomAsync(Platform::String^ token);

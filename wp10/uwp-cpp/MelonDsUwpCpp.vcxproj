@@ -63,6 +63,7 @@
       <RuntimeLibrary Condition="'$(Configuration)'=='Release'">MultiThreadedDLL</RuntimeLibrary>
       <RuntimeLibrary Condition="'$(Configuration)'=='Debug'">MultiThreadedDebugDLL</RuntimeLibrary>
       <LanguageStandard>stdcpp17</LanguageStandard>
+      <!-- Enables the C++/CX language projection (/ZW); required by MSBuild. -->
       <CompileAsWinRT>true</CompileAsWinRT>
       <PreprocessorDefinitions>MELONDS_BRIDGE_STATIC;_UNICODE;UNICODE;WINAPI_FAMILY=WINAPI_FAMILY_APP;NOMINMAX;WIN32_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ProjectDir)..\bridge;$(ProjectDir)Generated Files;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>

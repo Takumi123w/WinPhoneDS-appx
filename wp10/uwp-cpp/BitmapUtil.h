@@ -2,7 +2,7 @@
 
 #include "pch.h"
 
-// Raw byte access to a WinRT IBuffer (same IID as the Windows SDK's robuffer.h interface).
+// Raw byte access to a C++/CX IBuffer^ (same IID as the Windows SDK's robuffer.h interface).
 MIDL_INTERFACE("905a0fef-bc53-11df-8c49-001e4fc686da")
 IBufferByteAccessCx : public IUnknown
 {
@@ -46,7 +46,7 @@ inline void CopyToWriteableBitmap(
     bitmap->Invalidate();
 }
 
-// Writes a byte buffer into a WinRT IBuffer used by MediaStreamSample / AudioFrame.
+// Writes a byte buffer into a C++/CX IBuffer^ used by MediaStreamSample / AudioFrame.
 inline void CopyToBuffer(
     Windows::Storage::Streams::IBuffer^ buffer,
     void const* pixels,

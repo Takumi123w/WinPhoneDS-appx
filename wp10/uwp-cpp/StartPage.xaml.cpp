@@ -243,38 +243,20 @@ namespace MelonDsUwpCpp
         }
     }
 
-    // SEH boundary around the PPL/WinRT picker call; no C++ objects with
-    // destructors in this frame (C2712).
-    void StartPage::SehOpenRom(StartPage^ page, bool* ok)
-    {
-#ifdef _WIN32
-        __try { page->OpenRomAsync(); *ok = true; }
-        __except (EXCEPTION_EXECUTE_HANDLER) { *ok = false; }
-#else
-        page->OpenRomAsync();
-        *ok = true;
-#endif
-    }
-
     void StartPage::OpenRomButton_Click(Object^, RoutedEventArgs^)
     {
-        bool ok = false;
         try
         {
-            SehOpenRom(this, &ok);
+            OpenRomAsync();
         }
         catch (Platform::Exception^ ex)
         {
             ShowRomOpenError(Dispatcher, L"Open ROM failed: " + ToWide(ex->Message));
-            return;
         }
         catch (...)
         {
             ShowRomOpenError(Dispatcher, L"Open ROM failed for an unknown reason.");
-            return;
         }
-        if (!ok)
-            ShowRomOpenError(Dispatcher, L"Open ROM could not start. Tap again.");
     }
 
     void StartPage::OpenRomAsync()
@@ -310,8 +292,8 @@ namespace MelonDsUwpCpp
             return;
         }
 
-        // Capture picker so the local reference survives across activation.
-        pickTask.then([self, dispatcher, picker](task<StorageFile^> t)
+        // self->m_picker keeps the picker alive until the operation completes.
+        pickTask.then([self, dispatcher](task<StorageFile^> t)
         {
             self->m_picker = nullptr;
             try
