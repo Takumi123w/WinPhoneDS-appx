@@ -1,6 +1,5 @@
 #include "pch.h"
 #include "App.xaml.h"
-#include "App.g.hpp"
 #include "StartPage.xaml.h"
 
 using namespace Platform;

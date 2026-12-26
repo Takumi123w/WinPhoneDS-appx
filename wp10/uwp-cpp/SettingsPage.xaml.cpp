@@ -1,7 +1,6 @@
 #include "pch.h"
 #include "AppSettings.h"
 #include "SettingsPage.xaml.h"
-#include "SettingsPage.g.hpp"
 #include "StartPage.xaml.h"
 
 using namespace Platform;

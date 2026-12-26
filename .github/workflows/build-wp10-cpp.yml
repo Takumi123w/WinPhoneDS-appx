@@ -146,3 +146,12 @@ jobs:
             wp10/uwp-cpp/**/*.appx
             wp10/uwp-cpp/**/*.cer
             wp10/uwp-cpp/melonDS_SigningKey.cer
+
+      - name: Dump generated XAML binding info (temporary)
+        if: always()
+        shell: pwsh
+        run: |
+          $d = "wp10\uwp-cpp\Generated Files"
+          Get-Content "$d\XamlBindingInfo.g.hpp" | ForEach-Object { Write-Host ("BI: " + $_) }
+          Get-ChildItem -Path $d -Filter *.g.hpp | ForEach-Object { Select-String -Path $_.FullName -Pattern "InitializeComponent\(\)|GetBindingConnector|#include|XamlBindingInfo" | ForEach-Object { Write-Host ("GP: " + $_.Filename + ":" + $_.LineNumber + " " + $_.Line) } }
+          Write-Host "DUMP-done"

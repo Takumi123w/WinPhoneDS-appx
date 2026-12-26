@@ -1,6 +1,5 @@
 #include "pch.h"
 #include "StartPage.xaml.h"
-#include "StartPage.g.hpp"
 #include "MainPage.xaml.h"
 #include "SettingsPage.xaml.h"
 #include "NdsIconHelper.h"

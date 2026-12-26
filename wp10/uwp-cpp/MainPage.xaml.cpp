@@ -2,7 +2,6 @@
 #include "AppSettings.h"
 #include "BitmapUtil.h"
 #include "MainPage.xaml.h"
-#include "MainPage.g.hpp"
 #include "NdsIconHelper.h"
 #include "StartPage.xaml.h"
 
