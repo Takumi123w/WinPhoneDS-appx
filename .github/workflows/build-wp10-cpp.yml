@@ -53,7 +53,7 @@ jobs:
         shell: pwsh
         run: cmake --build build-bridge --target melonds_bridge_static --parallel
 
-      - name: Generate BridgeLink.props for the C++/WinRT app
+      - name: Generate BridgeLink.props for the C++/CX app
         shell: pwsh
         run: |
           $libs = Get-ChildItem -Path build-bridge -Recurse -Filter *.lib |
@@ -103,10 +103,7 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Restore C++/WinRT NuGet package
-        run: nuget restore wp10/uwp-cpp/packages.config -PackagesDirectory "$env:GITHUB_WORKSPACE/packages"
-
-      - name: Build ARM C++/WinRT .appx package
+      - name: Build ARM C++/CX .appx package
         shell: pwsh
         run: |
           msbuild wp10/uwp-cpp/MelonDsUwpCpp.vcxproj `
@@ -137,7 +134,7 @@ jobs:
           if ($names | Where-Object { $_ -match "winphoneds|System\..*\.dll|mscorlib" }) {
             throw "Managed/C# component found in C++ package"
           }
-          Write-Host "OK: pure C++/WinRT package with statically linked melonDS core"
+          Write-Host "OK: pure C++/CX package with statically linked melonDS core"
 
       - name: Upload .appx artifact
         uses: actions/upload-artifact@v4

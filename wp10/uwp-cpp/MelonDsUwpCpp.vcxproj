@@ -160,7 +160,6 @@
     </Content>
   </ItemGroup>
   <ItemGroup>
-    <None Include="packages.config" />
   </ItemGroup>
   <PropertyGroup>
   </PropertyGroup>
