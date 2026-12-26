@@ -6,7 +6,7 @@
 
 namespace MelonDsUwpCpp
 {
-    ref class StartPage sealed
+    public ref class StartPage sealed
     {
     public:
         StartPage();

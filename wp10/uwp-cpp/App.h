@@ -5,7 +5,7 @@
 
 namespace MelonDsUwpCpp
 {
-    ref class App sealed
+    public ref class App sealed
     {
     internal:
         App();

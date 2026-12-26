@@ -5,7 +5,7 @@
 
 namespace MelonDsUwpCpp
 {
-    ref class SettingsPage sealed
+    public ref class SettingsPage sealed
     {
     public:
         SettingsPage();
