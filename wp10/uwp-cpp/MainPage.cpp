@@ -145,7 +145,7 @@ namespace MelonDsUwpCpp
                     (std::wstring(AppSettings::RomFrameskipPrefix) + ToWide(romKey)).c_str(),
                     AppSettings::FrameskipDynamic));
 
-                return create_task(ExtractNdsIconAsync(copy), task_continuation_context::use_current())
+                return ExtractNdsIconAsync(copy)
                     .then([self, source](WriteableBitmap^ icon)
                 {
                     if (self->m_navigatingAway)
