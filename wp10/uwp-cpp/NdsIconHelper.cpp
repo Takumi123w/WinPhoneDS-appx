@@ -63,39 +63,68 @@ namespace
     }
 }
 
-// Background decode: returns BGRA pixels, or an empty vector when there is no icon.
+// Reads only the 4-byte banner offset and 544-byte icon/palette (not the whole ROM).
 task<WriteableBitmap^> ExtractNdsIconAsync(StorageFile^ file)
 {
     if (!file)
         return task_from_result<WriteableBitmap^>(nullptr);
 
-    return create_task(FileIO::ReadBufferAsync(file)).then([](IBuffer^ buf) -> std::vector<uint8_t>
+    return create_task(file->OpenReadAsync()).then([](IRandomAccessStreamWithContentType^ stream) -> task<std::vector<uint8_t>>
     {
-        uint32_t size = buf->Length;
-        if (size < BannerOffsetPointer + 4)
-            return std::vector<uint8_t>();
+        if (!stream || stream->Size < BannerOffsetPointer + 4)
+            return task_from_result(std::vector<uint8_t>());
 
-        std::vector<uint8_t> data(size);
-        DataReader::FromBuffer(buf)->ReadBytes(ArrayReference<uint8_t>(data.data(), size));
+        uint64_t fileSize = stream->Size;
+        stream->Seek(BannerOffsetPointer);
+        auto headerReader = ref new DataReader(stream);
+        headerReader->ByteOrder = ByteOrder::LittleEndian;
 
-        uint32_t bannerOffset = 0;
-        std::memcpy(&bannerOffset, &data[BannerOffsetPointer], sizeof(bannerOffset));
-        if (bannerOffset == 0)
-            return std::vector<uint8_t>();
+        return create_task(headerReader->LoadAsync(4)).then([stream, headerReader, fileSize](uint32_t loaded) -> task<std::vector<uint8_t>>
+        {
+            if (loaded < 4)
+            {
+                headerReader->DetachStream();
+                return task_from_result(std::vector<uint8_t>());
+            }
 
-        uint64_t iconPos = static_cast<uint64_t>(bannerOffset) + BannerIconOffset;
-        if (iconPos + IconTileBytes + PaletteBytes > size)
-            return std::vector<uint8_t>();
+            uint32_t bannerOffset = headerReader->ReadUInt32();
+            headerReader->DetachStream();
 
-        return DecodeIconBgra(&data[static_cast<size_t>(iconPos)],
-                              &data[static_cast<size_t>(iconPos) + IconTileBytes]);
-    }).then([](std::vector<uint8_t> bgra) -> WriteableBitmap^
+            const uint32_t needed = static_cast<uint32_t>(IconTileBytes + PaletteBytes);
+            uint64_t iconPos = static_cast<uint64_t>(bannerOffset) + BannerIconOffset;
+            if (bannerOffset == 0 || iconPos + needed > fileSize)
+                return task_from_result(std::vector<uint8_t>());
+
+            stream->Seek(iconPos);
+            auto iconReader = ref new DataReader(stream);
+            return create_task(iconReader->LoadAsync(needed)).then([iconReader, needed](uint32_t got) -> std::vector<uint8_t>
+            {
+                if (got < needed)
+                {
+                    iconReader->DetachStream();
+                    return std::vector<uint8_t>();
+                }
+                std::vector<uint8_t> raw(needed);
+                iconReader->ReadBytes(ArrayReference<uint8_t>(raw.data(), needed));
+                iconReader->DetachStream();
+                return DecodeIconBgra(raw.data(), raw.data() + IconTileBytes);
+            });
+        });
+    }).then([](task<std::vector<uint8_t>> t) -> WriteableBitmap^
     {
         // WriteableBitmap is a XAML object, so it is created on the UI thread.
-        if (bgra.empty())
+        try
+        {
+            std::vector<uint8_t> bgra = t.get();
+            if (bgra.empty())
+                return nullptr;
+            WriteableBitmap^ bitmap = ref new WriteableBitmap(IconSize, IconSize);
+            CopyToWriteableBitmap(bitmap, bgra.data(), bgra.size());
+            return bitmap;
+        }
+        catch (...)
+        {
             return nullptr;
-        WriteableBitmap^ bitmap = ref new WriteableBitmap(IconSize, IconSize);
-        CopyToWriteableBitmap(bitmap, bgra.data(), bgra.size());
-        return bitmap;
+        }
     }, task_continuation_context::use_current());
 }
