@@ -30,7 +30,7 @@ namespace MelonDsUwpCpp
         }
     }
 
-    void App::OnLaunched(LaunchActivatedEventArgs^ e)
+    void App::OnLaunched(LaunchActivatedEventArgs^ args)
     {
         auto rootFrame = dynamic_cast<Frame^>(Window::Current->Content);
         if (!rootFrame)
@@ -42,7 +42,7 @@ namespace MelonDsUwpCpp
 
         if (!rootFrame->Content)
         {
-            rootFrame->Navigate(StartPage::typeid, e->Arguments);
+            rootFrame->Navigate(StartPage::typeid, args->Arguments);
         }
         Window::Current->Activate();
     }
