@@ -24,7 +24,9 @@ set(ARCHITECTURE ARM CACHE STRING "" FORCE)
 add_subdirectory(${MELON_CORE_DIR} core)
 
 # Let the core use UWP-safe executable-memory APIs when JIT is enabled.
-target_compile_definitions(core PRIVATE MELONDS_UWP=1 IS_UWP=1)
+# _DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR keeps std::mutex compatible with W10M's
+# older inbox msvcp140.dll (14.0.23026), which crashes on zero-initialized mutexes.
+target_compile_definitions(core PRIVATE MELONDS_UWP=1 IS_UWP=1 _DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR)
 
 set(MELONDS_BRIDGE_SOURCES bridge.cpp Platform_UWP.cpp ${MELON_CORE_DIR}/src/frontend/glad/glad.c)
 
@@ -33,7 +35,7 @@ add_library(melonds_bridge_static STATIC ${MELONDS_BRIDGE_SOURCES})
 
 foreach(bridge_target melonds_bridge melonds_bridge_static)
     target_include_directories(${bridge_target} PRIVATE ${MELON_CORE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
-    target_compile_definitions(${bridge_target} PRIVATE MELONDS_UWP=1 IS_UWP=1 WINAPI_FAMILY=WINAPI_FAMILY_APP NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_compile_definitions(${bridge_target} PRIVATE MELONDS_UWP=1 IS_UWP=1 _DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR WINAPI_FAMILY=WINAPI_FAMILY_APP NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(${bridge_target} PRIVATE core WindowsApp.lib d3d11.lib dxgi.lib)
     if (MSVC)
         target_compile_options(${bridge_target} PRIVATE "$<$<CONFIG:Release>:/Oi;/Ot;/GL;/fp:fast>")

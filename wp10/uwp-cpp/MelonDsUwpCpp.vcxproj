@@ -65,7 +65,7 @@
       <LanguageStandard>stdcpp17</LanguageStandard>
       <!-- Enables the C++/CX language projection (/ZW); required by MSBuild. -->
       <CompileAsWinRT>true</CompileAsWinRT>
-      <PreprocessorDefinitions>MELONDS_BRIDGE_STATIC;_UNICODE;UNICODE;WINAPI_FAMILY=WINAPI_FAMILY_APP;NOMINMAX;WIN32_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>MELONDS_BRIDGE_STATIC;_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR;_UNICODE;UNICODE;WINAPI_FAMILY=WINAPI_FAMILY_APP;NOMINMAX;WIN32_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ProjectDir)..\bridge;$(ProjectDir)Generated Files;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <!-- platform.winmd (C++/CX) lives in the MSVC tools store references folder. -->
       <AdditionalUsingDirectories>$(VCToolsInstallDir)lib\x86\store\references;$(WindowsSdkDir)UnionMetadata\$(TargetPlatformVersion);$(WindowsSdkDir)References\$(TargetPlatformVersion)\Windows.Foundation.UniversalApiContract\15.0.0.0;$(WindowsSdkDir)References\$(TargetPlatformVersion)\Windows.Foundation.FoundationContract\4.0.0.0;%(AdditionalUsingDirectories)</AdditionalUsingDirectories>
